@@ -1,171 +1,548 @@
-# Mequanes — building an AI that makes NES ROMs
+# Mequanes — a school for making NES games (and an AI that does it)
 
-> **The goal of this project is an AI ROM maker** — an AI that can design, build, and
-> test original NES games from nothing but an assembler and a simulator. This repo is the
-> working test bed for that goal: the toolchain, the emulator, the self-play/testing rig,
-> and the games the process has already shipped.
+> **The goal of this project is an AI ROM maker** — an AI that takes an NES from blank
+> silicon to a finished, tested game. This repo is the whole school: the hardware notes,
+> the toolchain, the techniques, the test rig, the reverse-engineering lab, and the games
+> the machine has already shipped. Read it top to bottom and you can build NES games.
 >
-> **EVE is one game, not the headline.** The headline is the machine that makes the
-> games — and the proof it works is the pile of playable ROMs below.
+> **EVE is one game, not the headline.** The headline is the machine that makes the games.
+
+Everything here was built by an AI (Hermes) driving a real 6502 toolchain and verified on
+two emulators — a fast deterministic simulator (`nesemu.py`) and FCEUX (hardware-accurate
+PPU). The result: **three complete games + a test-ROM suite + a self-play AI that both
+plays the games and finds their bugs.**
 
 ---
 
-## The point: an AI that builds ROMs
+## Table of contents
 
-The whole apparatus here exists to answer one question: *can an AI take an NES from blank
-silicon to a finished, tested game?* The answer so far is yes — it has produced a
-platformer, a score-attack dodger, a full Zelda-likes action platformer, and a suite of
-test ROMs, all in 6502 assembly, all verified running on real hardware-accurate emulation.
-
-The pieces that make an AI *able* to do this:
-
-- **A build it can drive** — cc65 (ca65 + ld65) wired to a one-command builder
-  (`tools/mk.py`), so the AI can compile a ROM without a human in the loop.
-- **A world it can feel** — `nesemu.py`, a fast deterministic NES simulator that exposes
-  the machine's zero-page state as structured data. The AI reads game state directly
-  (position, velocity, terrain, enemies) instead of pixels — that's what makes self-play
-  fast and exact.
-- **A referee it can trust** — a 29-test regression sweep (`tools/sweep_eve.py`) that runs
-  in the sim, so every change is checked before it ships.
-- **A second opinion** — FCEUX, the accurate emulator, used to confirm anything that
-  matters actually runs on a faithful PPU.
-- **A player that gets better** — a self-play system (below) that learned to clear a
-  stage from reward alone *and found a real bug in the game code doing it.*
-
-Everything below is either a game this machine made, or a piece of the machine that made it.
+1. [Quick start](#quick-start)
+2. [Part I — The machine: NES hardware 101](#part-i--the-machine-nes-hardware-101)
+3. [Part II — The tools](#part-ii--the-tools)
+4. [Part III — Your first pixels](#part-iii--your-first-pixels)
+5. [Part IV — The core techniques](#part-iv--the-core-techniques)
+6. [Part V — Testing like a professional](#part-v--testing-like-a-professional)
+7. [Part VI — The AI plays (and debugs) the game](#part-vi--the-ai-plays-and-debugs-the-game)
+8. [Part VII — The games, case study by case study](#part-vii--the-games-case-study-by-case-study)
+9. [Part VIII — Reverse-engineering real ROMs](#part-viii--reverse-engineering-real-roms)
+10. [Part IX — The pitfall catalog](#part-ix--the-pitfall-catalog)
+11. [Part X — Continuing the work](#part-x--continuing-the-work)
+12. [Appendix — layout, docs, the ROM chain](#appendix--layout-docs-the-rom-chain)
 
 ---
 
-## The games it made
-
-Three complete games + a test-ROM suite, all in assembly, all verified on **both** the
-nesemu sim and FCEUX.
-
-### 🧗 TO THE TOP (`platform.nes`) — the platformer
-
-A 3-level vertical platformer (32K PRG + 8K CHR). Checker-bordered title
-("MEQUANES / TO THE TOP / PRESS START") → walk/jump climb → flag. Level 1 is a
-staircase-to-flag, level 3 an island set; multi-level progression via generated tables.
-**Verified:** nesemu sim 21/21, a scripted speedrun reaching WIN at step 417, and FCEUX
-title/game/win pixel checks. Variants: `platform_lv2`, `platform_lv3`, `platform_stomp`,
-`platform_win0`, `platform_v1`.
-
-### 🏃 DODGE (`runner.nes`) — the score-attack game
-
-A dodger with a full state machine: TITLE → PLAY (numeric score HUD) → GAME OVER
-(lives = 0) / YOU WIN (score ≥ 100) → back to title. Difficulty ramps over time, lanes
-move, and it has a complete sound identity (dodge blip, hit, game-over, win jingle).
-**Verified** on nesemu + FCEUX. Variants: `runner_win0`, `runner_win15`.
-
-### 🩸 EVE (`eve.nes`) — one game of several
-
-A Zelda 2 × Ninja Gaiden–style action platformer. Title, walk/run, whip combat, an HP
-system with heart containers, contact damage + game-over, a save system, an overworld hub,
-a world map, and a centerpiece scroll stage (hills → pits → patrolling enemies → heal
-heart → coin trail → springboard → treasure that clears the stage). Built milestone by
-milestone (M0 scaffold → M18 self-play); the full design is [`EVE-DESIGN.md`](EVE-DESIGN.md)
-and the build log is [`PROGRESS.md`](PROGRESS.md). **EVE is the most elaborate game here,
-but she is one example of the AI ROM maker working — not the project's purpose.**
-
-### 🧪 The original test-ROM suite
-
-The first things this machine was asked to make — the harness ROMs that proved the
-toolchain + sim + renderer worked end to end before any real game existed:
-`template.nes` (the starter), `test_solid.nes` / `testtpl.nes` (collision + template),
-`sprite.nes`, `title.nes`, `scroll.nes` (scroll engine), `game.nes` / `hello.nes` /
-`input.nes` (boot / input harnesses). These are the "first set of test ROMs" — the
-foundation everything else stands on.
-
-### 🔬 Reverse-engineering reference (`re/`)
-
-`re/bombsweeper.nes` + `bombsweeper_disasm.asm` + `bombsweeper_map.txt` are the
-reverse-engineering workspace for a public-domain NES title (BombSweeper) — reference
-material studied while building the engine, **not** an original game.
-
----
-
-## The self-play system (the AI actually playing)
-
-The part that makes this more than a pile of ROMs — the games **test and play themselves**:
-
-- **`tools/eve_env.py`** — a gym-style environment over the sim. Because the ROM keeps its
-  state in zero-page, the observation is a tiny **structured** 14-dim vector (position /
-  velocity / grounded / terrain-ahead / enemy), not pixels. Fast + exact.
-- **`tools/eve_autopilot.py`** — a terrain-aware heuristic player that reads the level
-  ahead and jumps pits reliably; clears the full stage from any start. Verified on nesemu
-  **and** FCEUX, wired in as a permanent sweep regression.
-- **`tools/eve_agent.py`** — a neuroevolution agent (14→10→6 MLP + genetic algorithm). It
-  **learned to clear the stage** from reward alone, and it **found a real bug** (see
-  below). The trained net is saved, exported to Lua, and verified on FCEUX.
-
-```bash
-python tools/test_eve_autopilot.py    # heuristic playtester — clears the full stage
-python tools/eve_agent.py 25          # retrain the neural agent (25 generations)
-```
-
-### The bug the AI found
-
-The neuroevolution agent reward-hacked an **8-bit wraparound** in the treasure's collision
-check — `(P_X+4) - screenX` wraps to a small positive at the far-left edge and falsely
-fires the gem. Fixed with a carry-based distance check. Structured-state self-play surfaces
-edge cases scripted probes never reach — which is exactly the kind of thing an AI ROM
-maker's own testing has to catch.
-
----
-
-## The ROM chain
-
-Every milestone is snapshotted into `rom/posterity/` and **never deleted**. The current
-best is `eve_touchfix_2026-12-30.nes`, identical to `rom/build/eve.nes`.
-
-| Snapshot | What it is |
-|---|---|
-| `eve_v1_featurecomplete_2026-12-23.nes` | First feature-complete EVE — title, walk, combat, HP, hearts, save |
-| `eve_m12c_pits` → `eve_m14_spring` | Scroll stage gains pits, crawler, patrol, heal-heart, coins, springboard |
-| `eve_m16_treasure_2026-12-29.nes` | End-of-trail treasure (touch-only, +5) |
-| `eve_m17_stagegoal_2026-12-30.nes` | Treasure becomes the stage goal (touch → clear) |
-| `eve_touchfix_2026-12-30.nes` | **Current** — fixed the 8-bit touch-exploit the AI discovered |
-| `platform_v1.nes` | The "TO THE TOP" platformer |
-
----
-
-## Lessons learned (the hard-won ones)
-
-Full record in [`PROGRESS.md`](PROGRESS.md). The big ones:
-
-1. **nesemu-clean ≠ FCEUX-clean.** A feature can pass every sim test and still freeze the
-   accurate emulator. Always verify on FCEUX before calling it done.
-2. **The AI found a real bug** (the 8-bit touch wraparound above). Self-play catches things
-   scripted tests don't.
-3. **Shape the reward for completion, not distance.** Distance-only fitness makes the agent
-   skip the goal.
-4. **Evaluate the way you deploy.** GA fitness measured with action noise was inflated —
-   always replay the saved net with `explore=0` before claiming it learned a goal.
-5. **Append new zero-page variables at the END.** Never insert mid-block — tests hardcode
-   addresses.
-6. **ca65 rejects `bra`** — use `jmp`.
-
----
-
-## Quick start (new machine)
+## Quick start
 
 **Requirements:** Python 3 + Git. Everything is vendored — assembler, emulator, and sim
-all live in this repo.
+all live in the repo.
 
 ```bash
-python tools/mk.py build eve               # build any ROM -> rom/build/eve.nes
-python tools/sweep_eve.py                  # 29-test regression suite
-python tools/test_eve_autopilot.py         # heuristic playtester clears the full stage
-python tools/eve_agent.py 25               # train the neural agent
+python tools/mk.py new mygame          # scaffold rom/src/mygame.nes.asm from the template
+python tools/mk.py build mygame        # ca65 + ld65 -> rom/build/mygame.nes
+python tools/mk.py check mygame 60     # nesemu render + diagnostics (60 frames)
+python tools/mk.py fceu mygame         # FCEUX cross-check probe
+python tools/mk.py all mygame          # build + check + fceu in one shot
+
+python tools/sweep_eve.py              # the 29-test regression suite
+python tools/test_eve_autopilot.py     # heuristic AI playtester clears the full stage
+python tools/eve_agent.py 25           # train the neural agent (25 generations)
 ```
 
-Build, sim, and self-play env all use repo-relative paths, so these work from a fresh
+Build, sim, and the self-play env all use repo-relative paths, so these work from a fresh
 clone. (The FCEUX `.lua` probes under `rom/build/` carry machine-specific output paths —
 adjust the `OUT` constant to run them elsewhere.)
 
 ---
 
-## Directory layout
+## Part I — The machine: NES hardware 101
+
+You can't write good NES code without knowing the machine. Here's the minimum that matters
+for this repo — every quirk below showed up as a real bug somewhere in the games.
+
+### The 6502 CPU and the memory map
+
+The NES centers on a 6502 (1.79 MHz NTSC) with a flat 64 KB address space, mapped like this:
+
+| Range | What lives there | Notes |
+|---|---|---|
+| `$0000–$01FF` | **Zero page + stack** | Fastest RAM. We keep all game state here (the "ZP map"). Stack grows down from `$01FF`. |
+| `$0200–$07FF` | **SRAM / work RAM** | The OAM *shadow* lives at `$0200–$02FF` (we build sprite data here, then DMA it). |
+| `$0800–$1FFF` | Mirrored work RAM | EVE uses part of it for a level tilemap buffer. |
+| `$2000–$2007` | **PPU registers** | The only way to talk to graphics. 8 registers, read/write side-effects. |
+| `$3F00–$3F1F` | **Palette RAM** | 4 BG palettes + 4 sprite palettes (mirrored). |
+| `$4000–$4017` | **APU + I/O** | Sound channels ($4000–$4013), frame counter, controller ports ($4016/$4017). |
+| `$4020–$5FFF` | Cartridge RAM / expansion | Where mapper logic + SRAM live on bigger boards. |
+| `$6000–$7FFF` | **Battery SRAM** | Save data (EVE's 3 save slots). |
+| `$8000–$BFFF` | PRG bank 0 | Code. |
+| `$C000–$FFFF` | PRG bank 1 (last) + **vectors** | Reset/NMI/IRQ vectors live at `$FFFA–$FFFD`. |
+
+**The single most important rule:** the CPU and the PPU run *concurrently*. The PPU keeps
+drawing scanlines while the CPU executes. If the CPU writes PPU registers (`$2000–$2007`)
+mid-frame while the PPU is fetching tiles, you get corruption. The fix — used by every game
+here — is the **NMI single-writer pattern**: only the NMI (fired at vertical blank) touches
+the PPU's scroll/Control registers. More in Part III.
+
+### The PPU (Picture Processing Unit)
+
+The PPU draws a 256×240 picture from three kinds of data:
+
+- **CHR (character) ROM** — 8 KB (or 4 KB) of 8×8 **tiles**. Each tile is 16 bytes: two
+  2-bit color planes × 8 rows. **Bytes 0–7 = plane 0 (rows 0–7), bytes 8–15 = plane 1.**
+  A pixel = `(plane1_bit << 1) | plane0_bit`. **This is 8+8 planar, NOT interleaved** —
+  getting this backwards renders every font as garbage (it happened here; see Part IX).
+- **Nametables** — 4 × 960 bytes describing the background: 32×32 tiles per nametable, each
+  byte = a CHR tile index, plus 2 attribute bytes per 4×4-tile block (which of 4 palettes).
+  `$2000` and `$2400` are the two we use.
+- **Attribute tables** — `$23C0` / `$27C0`: palette selection per 4×4-tile region.
+
+The PPU has a **current address (T)** latched by writes to `$2006` (PPUADDR) and a **current
+write address (V)** that auto-increments as you push bytes to `$2007` (PPUDATA). **The T
+latch is the source of countless bugs** — a stray `$2006` write mid-frame desyncs it and
+scatters your tiles. The NMI single-writer pattern exists mainly to keep T sane.
+
+### Sprites (OAM)
+
+The PPU draws up to **64 sprites**, 8×8 or 8×16, from **OAM** (Object Attribute Memory,
+`$0200` in our RAM shadow). Each sprite is 4 bytes: **Y, tile, attr, X** — and *our* OAM
+layout is `(Y, tile, attr, X)`, **not** the NES-standard `(Y, X, tile, attr)`. Mislabeled
+dumps once invented a phantom bug here. Only **8 sprites per scanline** are allowed (lowest
+OAM index wins); exceeding it drops sprites. **Sprites have no transparency** — to "hide"
+one, set **Y = 255** (off-screen), never tile 0 (tile 0 still draws color-0 pixels, and the
+color-0 palette entries are undefined at power-on → random squares).
+
+### Scrolling
+
+Two writes to `$2005` (SGPRIT) per frame scroll the background: first the fine/coarse X,
+then Y. The X byte is `(coarse<<3)|fine`. Doing this in the NMI gives smooth 1px/frame
+scroll. For a level wider than one screen we use **column-shift scrolling** (a WRAM tilemap
+buffer + re-rendering the visible 32-column window) — see Part IV.
+
+### Sound (APU)
+
+Five channels: 2 pulse, 1 triangle, 1 noise, 1 Delta-MCM (DPCM). **`$4015` (channel enable)
+defaults to OFF after reset** — a pulse note won't sound unless its `$4015` bit is set. A
+pulse note is: `$4000` (duty/vol), `$4001` (sweep), `$4002` (freq lo), `$4003` (len/hi).
+Frequency = `NTSC_CPU / 16 / (curfreq+1)`. `nesemu.py` has **no APU** (sound writes ignored),
+so audio is verified on FCEUX via `sound.get()`.
+
+### Controllers
+
+Read `$4016`: write `$1` then `$0` (strobe), then read `$4016` eight times — each read
+returns ONE button in bit 0, in order **A, B, Select, Start, Up, Down, Left, Right**. Reads
+past the 8th return 1. `$4017` is player 2. There's a **1-frame latency** (input sampled in
+the NMI, consumed next frame), so scripted input must hold a button ≥2 frames.
+
+### Cartridge formats (mappers)
+
+- **NROM** — the simplest: flat PRG + CHR, no banking. All our early games + the test ROMs.
+- **MMC1** — bank-switching + battery-backed SRAM. EVE uses **mapper 1 + battery bit**
+  (header byte6 = `$13`) for its 3 save slots. Conveniently, MMC1's reset defaults already
+  map `$8000`=bank0 / `$C000`=last bank, so an NROM-sized PRG loads with **zero** banking
+  writes and SRAM is directly at `$6000–$7FFF`.
+
+---
+
+## Part II — The tools
+
+### cc65 (the assembler + linker)
+
+We build with **cc65**'s `ca65` (assembler) + `ld65` (linker), vendored in `toolchain/`:
+
+```bash
+./toolchain/bin-msvc/ca65.exe rom/src/<name>.nes.asm -o rom/build/<name>.o
+./toolchain/bin-msvc/ld65.exe rom/build/<name>.o -C rom/src/nes.cfg -o rom/build/<name>.nes
+```
+
+- **ca65** is a macro assembler. Quirks that bit us: **no `bra`** (use `jmp`), **no `:`
+  statement separator** (one instruction per line, `;` for comments), **no `DEC A`/`INC A`**
+  (use `SEC`+`SBC #1`), and **`Bcc`/`Jcc` are short branches (±128 bytes)** — a conditional
+  branch to a far label gives a Range error; invert the condition to branch *over* an
+  absolute `jmp`.
+- **ld65** links using a **config file** (`nes.cfg`, or a per-ROM `<name>.cfg`). It defines
+  the memory segments: `HEADER`, `CODE`, `VECTORS`, `ZEROPAGE`, `RODATA`, `CHRDATA`. The
+  iNES header is emitted as data; vectors are placed at `$FFFA–$FFFD`.
+
+### The build system (`tools/mk.py`)
+
+One command does the right thing:
+
+| Command | What it does |
+|---|---|
+| `mk.py new <name>` | Scaffold `rom/src/<name>.nes.asm` from template v2 (all hard-won rules baked into the header). |
+| `mk.py build <name>` | ca65 + ld65 → `rom/build/<name>.nes`. Uses `<name>.cfg` if present, else `nes.cfg`. |
+| `mk.py check <name> [N]` | nesemu render + diagnostics (palette/nametable/colors/bad opcodes). |
+| `mk.py fceu <name>` | FCEUX probe → raw → PNG + histogram/blockmap. |
+| `mk.py all <name> [N]` | build + check + fceu. |
+
+### The iNES header
+
+Every `.nes` starts with a 16-byte header: the `NES^Z^A` magic, then PRG ROM size (in 16 KB
+units), CHR ROM size (in 8 KB units), mapper + flags, mirror mode, and PRG-RAM size. It tells
+the emulator how to map the cartridge's board. EVE's board is **MMC1 (mapper 1) with the
+battery bit set**, which is what lets it persist 3 save slots to a `.sav`.
+
+> **Teaching note:** don't trust memory on header bytes — read them out of the assembled ROM
+> or the source. (We've been burned by exactly this.)
+
+---
+
+## Part III — Your first pixels
+
+### The template (`rom/src/template.nes.asm`)
+
+`mk.py new` copies template **v2**, which has every hard-won rule baked in:
+
+1. **NMI single-writer PPU** — the main loop prepares data (OAM shadow, nametable bytes, ZP
+   state); the **NMI owns every `$2000–$2007` write** (PPUCTRL/PPUMASK mirrored in ZP, scroll
+   in ZP). This kills the entire T-latch race class *by construction*.
+2. **Frame-pacing gate (GATE)** — a byte that paces the main loop against vblank.
+3. **NMI input + edge detect** — ReadPad in the NMI → `PAD_STATE` / `PAD_EDGE`; the main loop
+   consumes edges. Deterministic timing vs. main-loop jitter.
+4. **Master timer fan-out** — one sub-timer drives several entity timers (cheap animation).
+
+### Rendering a title (the discipline)
+
+A title screen looks trivial and is where most beginners (and AIs) hit the first wall:
+
+- **Fill BOTH nametables (`$2000` + `$2400`) AND both attribute tables (`$23C0` + `$27C0`).**
+  This FCEUX build's NROM displays the `$2400` side regardless of the header's mirror bit,
+  while nesemu shows `$2000` — an NT0-only title looks perfect on nesemu but renders as blank
+  sky on FCEUX. (platform.nes title/game-over/win hit exactly this; fixed by adding NT1
+  mirror blocks.)
+- **Turn the NMI OFF during the one-shot draw.** A long `draw_title` running after PPUCTRL
+  enables NMI can have its first/last nametable writes *dropped* when a vblank lands
+  mid-draw and the NMI's `$2005` scroll pair clobbers T. FCEUX rendered "PRESS START" as
+  "ESS STA" while nesemu looked perfect. Fix: `lda #$00 / sta PPUCTRL` across the init draw,
+  re-arm after. **Rule: any long direct `$2006/$2007` blit (title / arena / overworld) runs
+  NMI-off.**
+- **Verify by pixels, not by eye.** Compute expected pixel totals from the CHR bytes (parse
+  the tile data, count the color bits) and assert exact matches. Hand-counting glyphs was
+  wrong on nearly every letter and sent a debug cycle chasing a nonexistent bug.
+
+---
+
+## Part IV — The core techniques
+
+These are the building blocks every game here uses. Each is a real pattern from the source.
+
+### Graphics: CHR, nametables, palettes
+
+- **CHR tiles are 8+8 planar** (see Part I). Author ALL tile/font data 8+8. An earlier
+  session had it interleaved, which masked a real font bug.
+- **Palette RAM layout:** BG palettes at `$3F00/$3F04/$3F08/$3F0C` (byte 0 = shared
+  backdrop). Writing BG colors to `$3F10+` (the sprite region) leaves `$3F01` untouched →
+  grey screen. **Look up palette-index RGBs before baking them in** — NES indices don't match
+  their names ($24 is hot pink, not peach). Query `nesemu.load_palette()`.
+- **Per-area palette trick (EVE lake):** BG **pal2 (`$3F09–0B`)** sits unused if every attr
+  table is cleared to 0. Write one area's 3 colors there at RESET, then point only that
+  screen's cells at pal2 via their attr bytes — a whole-screen color scheme with zero risk to
+  the verified art elsewhere.
+- **Per-screen backdrop switch (EVE cave):** the NES has ONE universal backdrop (`$3F00`). To
+  make one screen dark, a routine writes `$3F00`=black for that screen and sky for others on
+  every screen load — auto-restored on exit.
+
+### Sprites
+
+- Placement: `left = OAM_X`, `top = OAM_Y + 1`. Sprite palette base = `$3F10 + (attr&3)*4`.
+- **Hide with Y=255**, never tile 0.
+- **A sprite-hide `$F0` store must target the Y byte** — a merged show/hide path once left
+  "hidden" digits with tile=$F0 and Y=16 still on screen; the pixel census passed anyway
+  (tile $F0 → transparent), only OAM-state checks caught it. **Always assert OAM bytes AND
+  pixels.**
+- **The OAM lags the shadow by up to 1 frame** — the NMI's OAM DMA can run before the frame's
+  `_commit` writes the new shadow, so a transition frame can render a sprite at its OLD
+  position. Inherent NES lag, not a bug — but it contaminates any pixel census on a
+  transition frame: run ~3 idle settle frames before rendering.
+
+### Scrolling
+
+- **Smooth scroll:** two `$2005` writes in the NMI (X then Y). For a 0..255 pixel counter,
+  `lda SCROLL_X / sta $2005 / lda #0 / sta $2005` = smooth 1px/frame horizontal scroll.
+- **Column-shift scrolling for wide levels (EVE M12):** MMC1 + two nametables = no nametable
+  switching, so a wide level scrolls by keeping the tilemap in a WRAM buffer and re-rendering
+  NT0 = the visible 32-column window every 8px of camera travel. Camera =
+  `clamp(player_level_X − 120, 0, level_px − 256)`; player drawn at screen X = level_X −
+  camera. **The pitfall that ate several cycles:** a per-row nametable blit must advance the
+  address by **32** per row (32 tiles/row), NOT `inc lo` (+1) — with +1 each "row" shifts the
+  window one column and only the first ~2 rows render.
+
+### Collision
+
+- **Solid tiles:** a per-column/per-row surface table; the player's Y snaps to the surface.
+- **Screen-space touch/distance — the 8-bit abs trick WRAPS:** the common
+  `lda P_X / adc #4 / sec / sbc OBJ_X / bpl / ... / cmp #N / bcs no-touch` computes |diff| in
+  8 bits; when the true distance exceeds ±127 the diff wraps (4−250 = −246 ≡ +10 mod 256) and
+  a FAR object passes the `< N` test. **This is a real exploit an AI agent found** (see
+  Part VI). Correct form: after `sec/sbc`, carry set (no borrow) → touch iff diff < N; carry
+  clear (borrow) → touch iff diff ≥ 257−N. A wrapped-far diff can never pass.
+
+### Input
+
+- Strobe `$4016` ($1 then $0), read 8 times → A,B,Select,Start,Up,Down,Left,Right in bit 0.
+- **1-frame latency** → hold scripted buttons ≥2 frames.
+- **Screen-change buttons need a ~15-frame lockout** — a held START otherwise skips
+  end→title→play in consecutive frames.
+- **A button that OPENS a new state must consume the press edge** — clear `PAD_EDGE` before
+  flipping `GAME_STATE`, or the opening press is re-seen and instantly closes the new screen.
+
+### State machines
+
+- A `GAME_STATE` ZP byte drives everything (0=title, 1=play, 2=overworld, ...). Screen
+  transitions redraw under NMI-off, set the new state **before** the redraw (the NMI checks
+  GAME_STATE), and write any debug mirror LATE.
+- **The NMI is a T-latch assassin during transitions** — a screen change while the main loop
+  still runs post-vblank lets the NMI's `$2005` writes land between the redraw's `$2006`
+  pairs and clobber T, scattering text. Set state first, draw NMI-off.
+
+### Sound
+
+- `$4015` channel-enable is mandatory (defaults OFF). Pulse note: `$4000=%1001_1111`,
+  `$4001=$08`, `$4002`=freq-lo, `$4003`=(len<<3)|freq-hi.
+- **Music is data-driven (EVE):** one `_mus_tick` reads a song pointer (MELODY_PTR/LEN) from a
+  RODATA table of (freq_lo, freq_hi, dur) notes, selected by GAME_STATE. Adding a song = one
+  more table + one more select branch, no new player code. Three songs (title/overworld,
+  arena, boss) share one player.
+- **Verify sound without audio:** FCEUX `sound.get().rp2a03.squareN.{frequency,volume}`
+  reports the live note every frame.
+
+### Zero-page management (the #1 source of silent breakage)
+
+- All game state lives in zero page (`$0002–$01FF` here). **Append new variables at the very
+  END — never insert mid-block.** The test suite hardcodes ZP addresses; inserting a `.res`
+  in the middle shifts every later var and silently breaks every test that pokes one (a
+  single 2-byte insert crashed the sweep 24/24 → 8/24).
+- Get real addresses from a ca65 listing (`ca65 s.asm -o o.o -l s.lst`); ZEROPAGE loads at
+  `$0002`, so actual = listing offset + $02. Or from an ld65 map (`ld65 ... -m map`).
+- **Real HW / FCEUX do NOT zero ZP at power-on** — never rely on power-on values; explicitly
+  initialize every ZP var in RESET.
+
+### Banking / SRAM (EVE saves)
+
+- MMC1 + battery bit. SRAM at `$6000–$7FFF`, 16 bytes/slot: magic | score | MAX_HP | EVE_HP |
+  BOSS_ST | OW_SCR | P_X | checksum. **A save/load test in one session does NOT prove
+  persistence** — FCEUX's `os.exit()` is a hard quit that skips the `.sav` flush. To verify
+  for real: write-through `.sav` + a SECOND emulator session that must load it.
+
+---
+
+## Part V — Testing like a professional
+
+This is where an AI (or anyone) either ships broken games or ships great ones. The discipline:
+
+### Two emulators, always
+
+- **`nesemu.py`** — a self-contained 6502+PPU simulator, renders iNES ROMs to PNG, no deps.
+  Fast + deterministic. `Emulator.run()` returns `(frames, steps, bad_opcodes, bus)`.
+- **FCEUX** — hardware-accurate PPU. **Catches what nesemu cannot:** palette indexing, 8+8
+  CHR, T-register/scroll, nametable wrap (`$2400` mirroring).
+
+**The cardinal rule: nesemu-clean ≠ FCEUX-clean.** A feature can pass every sim test and
+still freeze the accurate emulator (EVE M15 did — reverted). **Always FCEUX-verify anything
+that matters before calling it done.**
+
+### Verify by pixels, not by eye
+
+- Embed expected glyph bitmaps in diagnostics and count exact mismatches ("text-region
+  mismatches: 0/512"). Coarse ASCII sampling misses 1px strokes.
+- **Compute expected pixel totals from the CHR bytes, never hand-count.**
+- When the nametable dump is correct but pixels are wrong, suspect **palette RAM or the
+  renderer**, not the nametable. When a sprite might be the culprit, remember: a sprite-
+  palette color appearing in the framebuffer is the tell.
+
+### The regression sweep
+
+`tools/sweep_eve.py` runs **29 tests** in the sim — every mechanic (combat, HP, waves, laser,
+bomb, madness, overworld, save, music, boss, scroll-stage terrain, the autopilot, ...). Every
+milestone adds a test. Green sweep = the mechanics work.
+
+### FCEUX probe discipline
+
+- **FCEUX frame pacing under load is BURSTY — frame-count-based probes LIE.** Verify by
+  EVENT (poll a ZP condition until it changes), not frame counts.
+- **Hold buttons until the observed state changes** (fixed-length presses race lockout
+  expiry). Compare against a SPECIFIC target state, not "any change."
+- **Framebuffer dumps must SETTLE 20–30 frames after a transition** (the transition frame
+  renders mid-switch = garbage).
+- FCEUX Lua quirks: `joypad.set(1,{right=true})` — **A and B are UPPERCASE** (`{A=true}`);
+  lowercase `{a=true}` silently no-ops. Every probe must end `os.exit()` + wrap risky calls in
+  `pcall` (an errored script leaves FCEUX running with a GUI → hang).
+
+---
+
+## Part VI — The AI plays (and debugs) the game
+
+The part that makes this more than a pile of ROMs — the games **test and play themselves**:
+
+- **`tools/eve_env.py`** — a gym-style environment over the sim. Because the ROM keeps its
+  state in zero page, the observation is a tiny **structured** 14-dim vector (position /
+  velocity / grounded / terrain-ahead / enemy), not pixels. Fast + exact — the key advantage
+  over pixel-based game-AI projects.
+- **`tools/eve_autopilot.py`** — a terrain-aware heuristic player that reads the level ahead
+  and jumps pits reliably; clears the full stage from any start. Verified on nesemu **and**
+  FCEUX, wired in as a permanent sweep regression.
+- **`tools/eve_agent.py`** — a neuroevolution agent (14→10→6 MLP + genetic algorithm). It
+  **learned to clear the stage** from reward alone, and it **found a real bug** doing it.
+
+### The bug the AI found (a true story)
+
+The agent's fitness plateaued at a flat value with a *contradictory* replay ("cleared the
+stage" yet never moved). Tracing per-step actions showed the net pressing LEFT every frame,
+walking to the screen's far-left edge — where the treasure's 8-bit touch check
+`(P_X+4) − screenX` **wrapped** (4−250 = −246 ≡ +10 mod 256) and falsely fired the gem. The
+AI had reward-hacked an integer overflow. Fixed with the carry-based distance check from
+Part IV. **Lesson: structured-state self-play surfaces edge cases scripted probes never
+reach** — exactly the kind of bug an AI ROM maker's own testing has to catch.
+
+### Other AI-testing lessons
+
+- **Shape the reward for completion, not distance** — distance-only fitness makes the agent
+  skip the goal.
+- **Evaluate the way you deploy** — GA fitness measured with action noise was inflated; the
+  saved argmax policy didn't actually clear. Always replay the saved net with `explore=0`.
+- **Verify the trained net on FCEUX** by exporting weights to Lua and hand-rolling the
+  forward pass (Lua 5.1 lacks `math.tanh`), mirroring `observe()` exactly.
+
+---
+
+## Part VII — The games, case study by case study
+
+Three complete games + a test-ROM suite, all in assembly, all verified on both emulators.
+
+### 🧗 TO THE TOP (`platform.nes`) — the platformer
+
+A 3-level vertical platformer (32K PRG + 8K CHR). Checker-bordered title → walk/jump climb →
+flag → "STAGE N" interlude → next level. Level 1 staircase-to-flag, level 2 zigzag, level 3
+island set. **First multi-level game** — the pattern that worked: script-generated +
+validated level tables (`tools/gen_plat_level.py` emits level grids + flag/coin/enemy tables
++ a LEVELS pointer table), `LEVEL_NUM` ZP + `_load_level_ptrs`, flag check → `inc LEVEL_NUM`
+→ reload (rendering off, redraw, entities reset, score/lives carry). **Verified:** nesemu
+21/21, a scripted speedrun reaching WIN at step 412, FCEUX title/game/win pixel-exact + sfx
+via `sound.get()`. Variants: `platform_lv2`, `platform_lv3`, `platform_stomp`, `platform_win0`,
+`platform_v1`.
+
+### 🏃 DODGE (`runner.nes`) — the score-attack dodger
+
+A side-scrolling dodger with a full state machine: TITLE → PLAY (numeric score HUD) → GAME
+OVER (lives=0) / YOU WIN (score ≥ 100) → title. Complete sound identity (dodge blip, hit,
+game-over, win jingle). **The lessons it taught:**
+- **Dodge lanes must be ≤ sprite-height (8px) apart** or players find invincible camping
+  spots (the original 32px lanes left Y=232 safe forever).
+- **6502 RNG hygiene:** carry leaks in multiply-add chains collapsed an LCG to a 3-state
+  cycle; LCG low bits are a closed subsystem (short periods). Fix: `clc` between ops + fold
+  the output (`out = R ^ (R>>3)`).
+- **Numeric HUDs: incremental odometer over per-frame division** (carry-chain digits, leading-
+  zero blanking).
+
+### 🩸 EVE (`eve.nes`) — the big one (one game of several)
+
+A Zelda 2 × Ninja Gaiden action platformer, built milestone-by-milestone (M0→M18). Title,
+walk/run with side-view walk cycles, whip + black-hole-bomb + red-eye-laser + Magenta
+Madness abilities, HP/heart HUD, contact damage + game-over, enemy waves, a 3-slot battery-SRAM
+save system (MMC1), a 4-screen overworld hub, world map, leveling (max-HP growth), a boss with
+HP bar + STAGE CLEAR, three data-driven music tracks, score odometer, and the centerpiece
+**scroll stage** (hills → pits → patrolling enemies → heal heart → coin trail → springboard →
+treasure that clears the stage). Full design in [`EVE-DESIGN.md`](EVE-DESIGN.md), the complete
+build log in [`PROGRESS.md`](PROGRESS.md). **EVE is the most elaborate game here — but she is
+one example of the AI ROM maker working, not the project's purpose.**
+
+### 🧪 The original test-ROM suite
+
+The first things this machine was asked to make — the harness ROMs that proved the toolchain +
+sim + renderer worked end to end before any real game existed: `template.nes` (the starter),
+`test_solid.nes` / `testtpl.nes` (collision), `sprite.nes`, `title.nes`, `scroll.nes` (scroll
+engine), `game.nes` (first playable "Catch" game with sound), `hello.nes` (palette cycle),
+`input.nes` (first interactive ROM — D-pad moves a sprite). Plus the 4 early EVE scratch builds
+recovered from `C:\tmp` (`eve_check/l/p1/p2`, now in `rom/posterity/`). These are the
+foundation everything else stands on.
+
+### 🔬 Reverse-engineering reference (`re/`)
+
+`re/bombsweeper.nes` + `bombsweeper_disasm.asm` + `re/RE-NOTES.md` — the reverse-engineering
+workspace for a public-domain NES title (BombSweeper), studied to steal engine patterns.
+
+---
+
+## Part VIII — Reverse-engineering real ROMs
+
+`tools/disasm.py` is a 6502 recursive-descent disassembler for iNES ROMs (opcode table derived
+from FCEUX's own `emulator/src/asm.cpp`). The methodology (full write-up in the skill's
+`references/reverse-engineering.md`):
+
+**boot-verify on FCEUX → clean-skeleton disassembly → vectors/reset/NMI → main loop + dispatch
+→ linear-sweep suspicious "data" → decode tables computationally → settle open questions with
+runtime probes → write it down while tracing.**
+
+**Patterns worth stealing** (all verified in BombSweeper's disassembly, all now in our
+template): NMI-single-writer PPU; input-in-NMI + edge detect; table-driven states (2-byte
+handler table + stack trampoline); master timer fan-out; deferred heavy loads; data-driven
+bytecode event engines.
+
+---
+
+## Part IX — The pitfall catalog
+
+The lessons that cost hours — do not re-derive these:
+
+1. **nesemu-clean ≠ FCEUX-clean.** Always FCEUX-verify. (EVE M15 froze FCEUX, passed nesemu.)
+2. **Every screen draw fills BOTH nametables + both attr tables** — or FCEUX shows blank sky.
+3. **CHR tiles are 8+8 planar**, not interleaved.
+4. **The 8-bit abs distance trick wraps** — use the SBC carry to pick the side. (An AI found
+   this by reward-hacking it.)
+5. **Append ZP vars at the END** — never insert mid-block (breaks hardcoded test addresses).
+6. **Real HW / FCEUX don't zero ZP** — initialize everything in RESET.
+7. **The T-register trap:** after any mid-frame `$2006` write, restore PPUADDR→$2000 then two
+   `$2005` writes. nesemu doesn't model T, so FCEUX must verify.
+8. **Sprites have no transparency** — hide with Y=255, never tile 0.
+9. **`$4015` channel-enable is mandatory** (defaults OFF).
+10. **ca65:** no `bra` (use `jmp`), no `:` separator, no `DEC A`, `Bcc`/`Jcc` are ±128 bytes.
+11. **6502 loop counters wrap** (`ldx #30; inx; cpx #30` runs 256 rows, not 30).
+12. **Register-restore clobbers flags** — restore registers FIRST, then set the flags the
+    caller branches on.
+13. **RODATA base addresses shift when code size changes** — re-derive from runtime pointers.
+14. **Compute expected pixel totals from CHR bytes, never hand-count.**
+15. **FCEUX pacing is bursty** — verify by event, not frame count.
+16. **A button that opens a state must consume the press edge** (clear PAD_EDGE).
+17. **Screen renumbering silently breaks hardcoded FCEUX probes** — re-run ALL of them.
+18. **NMI-off across any long one-shot screen blit** (title/arena/overworld).
+
+The full, annotated list with root-cause detail lives in the `nes-rom-dev` skill and
+[`PROGRESS.md`](PROGRESS.md).
+
+---
+
+## Part X — Continuing the work
+
+### The AI ROM maker vision
+
+The end goal: an AI that, given a game concept, scaffolds the ROM, authors the art
+(`tools/eve_art.py` turns ASCII into planar CHR), implements the mechanics from the template's
+patterns, and **verifies + playtests it autonomously** (sweep + autopilot + neural agent) —
+shipping a game with zero human coding. The pieces exist (toolchain, sim, self-play, the
+template's baked-in rules); the next frontier is chaining them into a full concept→ROM
+pipeline.
+
+### How to add a new game
+
+1. `python tools/mk.py new mygame` — scaffold from the template (rules baked in).
+2. Design doc first (blueprint + milestone roadmap) — see `EVE-DESIGN.md` for the pattern.
+3. NROM-first scaffold that boots, then art/content in small **pixel-verified** increments.
+4. Add banking/SRAM only when content outgrows NROM.
+5. **Write every milestone to `PROGRESS.md` immediately** (sessions die to context overflow).
+6. Keep rolling through the roadmap — don't stop to ask permission at each clear step.
+
+### The playbooks
+
+The two Hermes skills that encode this whole workflow are in [`hermes-skills/`](hermes-skills/):
+- **`nes-rom-dev`** — the ROM-development playbook (build/verify workflow, the full pitfall
+  catalog, the RE methodology).
+- **`game-selfplay-agents`** — the self-play/testing playbook (structured-state envs, reward
+  shaping, the FCEUX-verification-via-Lua-port technique).
+
+---
+
+## Appendix — layout, docs, the ROM chain
+
+### Directory layout
 
 ```
 mequanes/
@@ -173,7 +550,7 @@ mequanes/
 │   ├── src/                   assembly source for every game (platform, runner, eve, + harnesses)
 │   ├── build/                 built ROMs + FCEUX probes (.lua) + the trained agent net
 │   └── posterity/             every milestone snapshot (never deleted)
-├── tools/                     builder, test sweep, + the self-play system
+├── tools/                     builder (mk.py), test sweep, disassembler, + the self-play system
 ├── emulator/                  FCEUX (vendored; our Lua-engine edits captured in docs/)
 ├── toolchain/                 cc65 assembler (vendored)
 ├── nesemu.py                  the fast deterministic NES sim the tests run on
@@ -186,13 +563,23 @@ mequanes/
 └── README.md                  this file
 ```
 
----
+### The ROM chain (posterity — every snapshot kept)
 
-## Documentation map
+| Snapshot | What it is |
+|---|---|
+| `eve_check/l/p1/p2_2026-12-22.nes` | Early EVE scratch builds (recovered from `C:\tmp`) |
+| `eve_v1_featurecomplete_2026-12-23.nes` | First feature-complete EVE — title, walk, combat, HP, hearts, save |
+| `eve_m12c_pits` → `eve_m14_spring` | Scroll stage gains pits, crawler, patrol, heal-heart, coins, springboard |
+| `eve_m16_treasure_2026-12-29.nes` | End-of-trail treasure (touch-only, +5) |
+| `eve_m17_stagegoal_2026-12-30.nes` | Treasure becomes the stage goal (touch → clear) |
+| `eve_touchfix_2026-12-30.nes` | **Current** — fixed the 8-bit touch-exploit the AI discovered |
+| `platform_v1.nes` | The "TO THE TOP" platformer |
+
+### Documentation map
 
 | Doc | What's in it |
 |---|---|
-| [`README.md`](README.md) | This overview — the AI ROM maker goal + every game |
+| [`README.md`](README.md) | This school — hardware, tools, techniques, games, lessons |
 | [`PROGRESS.md`](PROGRESS.md) | The full milestone log — every feature, every bug |
 | [`EVE-DESIGN.md`](EVE-DESIGN.md) | EVE's design blueprint |
 | [`hermes-skills/nes-rom-dev/`](hermes-skills/nes-rom-dev/) | The ROM-development playbook |
@@ -201,5 +588,5 @@ mequanes/
 
 ---
 
-*Built with Hermes Agent. The goal is an AI that makes NES ROMs — the games above are the
-evidence it's working.*
+*Built with Hermes Agent. The goal is an AI that makes NES ROMs — this repo is the school it
+learned from, and the games above are the evidence it's working.*

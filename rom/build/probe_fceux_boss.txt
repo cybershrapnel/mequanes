@@ -1,0 +1,17 @@
+dumped fb_eve_bossbase.raw
+BASE state=1 ST=0
+dumped fb_eve_boss.raw
+SPAWN ST=1 HP=8 AL=0 s27Y=193 s27t=66 s27a=1 s27X=196 s35Y=209 s35t=74 s35X=212
+HIT hp=7
+HIT hp=6
+HIT hp=5
+HIT hp=4
+HIT hp=3
+HIT hp=2
+HIT hp=1
+HIT hp=0
+state left 1 at f=476 (GS=3)
+dumped fb_eve_win.raw
+WIN ST=2 GS=3 s27Y=240
+HUB GS=2 ST=2
+done

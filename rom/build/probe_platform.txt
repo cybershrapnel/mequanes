@@ -1,0 +1,9 @@
+[A title] state=0 score=0 lives=0 px=0 py=0 vy=0 gr=0 ex=0 eal=0
+dump C:/Users/shrap/mequanes/rom/build/fb_plat_title.raw: ok
+[B play f=33] reached state=1 after 3 frames
+[B play+5] state=1 score=0 lives=3 px=8 py=208 vy=1 gr=1 ex=67 eal=1
+dump C:/Users/shrap/mequanes/rom/build/fb_plat_game.raw: ok
+[C walk] state=1 score=1 lives=3 px=32 py=208 vy=1 gr=1 ex=79 eal=1
+[C jump] state=1 score=1 lives=3 px=54 py=208 vy=1 gr=1 ex=94 eal=1
+dump C:/Users/shrap/mequanes/rom/build/fb_plat_jump.raw: ok
+done f=85 final state=1

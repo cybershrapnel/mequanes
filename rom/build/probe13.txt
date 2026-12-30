@@ -1,0 +1,13 @@
+probe13 start
+advanced 120 frames
+zp sample: $00=00 $02=73 $03=00
+ppuctrl=$80 ppumask=$1E
+XBuf(false): len=245771 pixelbytes=245717 npix=61429.25
+XBuf(false): derived W=256 H=239
+XBuf(false): sampled=15360 DISTINCT_RGB=2
+XBuf(false): colors: (0,117,117) (0,0,0)
+XBackBuf(true): len=245771 pixelbytes=245717 npix=61429.25
+XBackBuf(true): derived W=256 H=239
+XBackBuf(true): sampled=15360 DISTINCT_RGB=2
+XBackBuf(true): colors: (0,117,117) (0,0,0)
+probe13 done

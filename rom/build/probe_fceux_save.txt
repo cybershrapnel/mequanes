@@ -1,0 +1,13 @@
+dumped fb_eve_save_title.raw
+TITLE GS=0 slot=0
+NEWGAME GS=2
+KILLS defeats=2 ones=2
+HP=2
+HUB GS=2 px=120 owscr=5
+SRAM E5 02 00 00 03 02 00 05 78 69
+SAVE_T=85
+dumped fb_eve_save_flash.raw
+DEATH GS=0
+dumped fb_eve_save_title2.raw
+LOAD GS=2 ones=2 maxhp=3 hp=2 px=120 owscr=5
+done

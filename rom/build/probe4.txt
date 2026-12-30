@@ -1,0 +1,14 @@
+PALRAM $3F00-$3F07: $0F $00 $00 $00 $00 $00 $00 $00
+PALRAM $3F08-$3F0F: $00 $00 $00 $00 $00 $00 $00 $00
+PALRAM $3F10-$3F17: $0F $00 $00 $00 $00 $00 $00 $00
+PALRAM $3F18-$3F1F: $00 $00 $00 $00 $00 $00 $00 $00
+key: $3F00=0F $3F01=00 $3F02=00 $3F03=00 $3F04=00
+nametable $2000-$203F: 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 02 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03
+nametable $23B0-$23BF: 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03
+pattern tile$03: AA 55 AA 55 AA 55 AA 55 55 AA 55 AA 55 AA 55 AA
+screen before: 1 colors
+after write: $3F01 via ppu.read = $27 (want $27)
+nametable $2000-$201F after fill: FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF (want FF)
+screen after : 2 colors
+state: frame=117
+probe4: done

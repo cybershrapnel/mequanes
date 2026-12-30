@@ -1,0 +1,25 @@
+=== hold START until state 3 (WIN) ===
+state=3 held=5 SCORE+1=16 (armed=22=$16)
+=== also verify note 1 is ringing now ===
+note1 check: vol=1 freq=881 (expect ~881)
+=== poll SCORE+1 until 0 (event-based; pacing-proof) ===
+SCORE+1 hit 0 after 134 probe iterations (SfxWin2 fired this pass)
+=== sample sound for 15 iterations: expect NOTE2 ~1316 Hz ===
+s01 vol=1 freq=1316 <== NOTE2!
+s02 vol=1 freq=1316 <== NOTE2!
+s03 vol=1 freq=1316 <== NOTE2!
+s04 vol=1 freq=1316 <== NOTE2!
+s05 vol=1 freq=1316 <== NOTE2!
+s06 vol=1 freq=1316 <== NOTE2!
+s07 vol=1 freq=1316 <== NOTE2!
+s08 vol=1 freq=1316 <== NOTE2!
+s09 vol=1 freq=1316 <== NOTE2!
+s10 vol=1 freq=1316 <== NOTE2!
+s11 vol=1 freq=1316 <== NOTE2!
+s12 vol=1 freq=1316 <== NOTE2!
+s13 vol=1 freq=1316 <== NOTE2!
+s14 vol=1 freq=1316 <== NOTE2!
+s15 vol=1 freq=1316 <== NOTE2!
+=== verdict ===
+NOTE2 1316 Hz observed: true
+DONE JINGLE EVENT

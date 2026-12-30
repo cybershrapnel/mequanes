@@ -1,0 +1,18 @@
+[A boot f=40] state=0 (expect 0=TITLE) -> true
+dumped C:/Users/shrap/mequanes/rom/build/fb_title.raw
+[B start f=43] reached state=1 after 3 frames
+[B f=43] state=1 score=0 lives=0 over=0 playerY=0 (expect 1/0/3/0/120)
+[B check] mirrors sane: true
+dumped C:/Users/shrap/mequanes/rom/build/fb_play.raw
+[C up30 f=83] playerY 120 -> 110 (decreased: true)
+[C down40 f=123] playerY 110 -> 134 (increased: true)
+[D gameover f=915] state=2 (expect 2=OVER, got it: true) score=14 lives=0 over=1
+[D settled f=935] state=2
+dumped C:/Users/shrap/mequanes/rom/build/fb_over.raw
+[E toTitle f=961] reached state=0 after 26 frames
+[E f=991] state=0 (expect 0=TITLE)
+dumped C:/Users/shrap/mequanes/rom/build/fb_title2.raw
+[F replay f=993] reached state=1 after 2 frames
+[F f=993] state=1 (expect 1=PLAY) score=0 lives=0 playerY=0
+RESULTS A=true B=true C=true/true D=true E=true F=true
+DONE: FLOW VERIFIED

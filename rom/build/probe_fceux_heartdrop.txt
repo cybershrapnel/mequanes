@@ -1,0 +1,5 @@
+dumped fb_eve_heartdrop.raw
+DROP ST=1 X=178 Y=208 DEFEATS=2 HP=3 cyc=6
+SLOT24 Y=208 tile=23 attr=0 X=178
+FINAL DROP_ST=0 HP=3 P_X=166 walked=30 waited=88
+done

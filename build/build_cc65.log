@@ -1,0 +1,344 @@
+abend.c
+addrsize.c
+alignment.c
+assertion.c
+bitops.c
+capability.c
+chartype.c
+check.c
+cmdline.c
+C:\Users\shrap\mequanes\toolchain\src\common\cmdline.c(129): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+coll.c
+consprop.c
+cpu.c
+debugflag.c
+exprdefs.c
+fileid.c
+filepos.c
+filestat.c
+filetime.c
+filetype.c
+fname.c
+C:\Users\shrap\mequanes\toolchain\src\common\fname.c(65): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\fname.c(94): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\fname.c(173): warning C4996: 'getpid': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _getpid. See online help for details.
+fp.c
+gentype.c
+hashfunc.c
+hashtab.c
+intptrstack.c
+intstack.c
+matchpat.c
+mmodel.c
+print.c
+searchpath.c
+C:\Users\shrap\mequanes\toolchain\src\common\searchpath.c(76): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\searchpath.c(381): warning C4996: 'access': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _access. See online help for details.
+segnames.c
+shift.c
+strbuf.c
+C:\Users\shrap\mequanes\toolchain\src\common\strbuf.c(71): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\strbuf.c(390): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+strpool.c
+strstack.c
+strutil.c
+target.c
+tgttrans.c
+version.c
+xmalloc.c
+C:\Users\shrap\mequanes\toolchain\src\common\xmalloc.c(108): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+xsprintf.c
+C:\Users\shrap\mequanes\toolchain\src\common\xsprintf.c(194): warning C4244: '=': conversion from '__int64' to 'int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\xsprintf.c(319): warning C4244: '=': conversion from '__int64' to 'int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\xsprintf.c(322): warning C4267: '=': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\xsprintf.c(357): warning C4267: '=': conversion from 'size_t' to 'int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\xsprintf.c(358): warning C4267: '=': conversion from 'size_t' to 'long', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\common\xsprintf.c(641): warning C4267: 'return': conversion from 'size_t' to 'int', possible loss of data
+anonname.c
+asserts.c
+condasm.c
+dbginfo.c
+ea65.c
+easw16.c
+enum.c
+error.c
+expect.c
+expr.c
+feature.c
+filetab.c
+fragment.c
+global.c
+incpath.c
+instr.c
+C:\Users\shrap\mequanes\toolchain\src\ca65\instr.c(2706): warning C4244: 'return': conversion from '__int64' to 'int', possible loss of data
+istack.c
+lineinfo.c
+listing.c
+macro.c
+main.c
+nexttok.c
+objcode.c
+objfile.c
+C:\Users\shrap\mequanes\toolchain\src\ca65\objfile.c(291): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+options.c
+pseudo.c
+C:\Users\shrap\mequanes\toolchain\src\ca65\pseudo.c(1346): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\ca65\pseudo.c(1349): warning C4267: '-=': conversion from 'size_t' to 'long', possible loss of data
+repeat.c
+scanner.c
+C:\Users\shrap\mequanes\toolchain\src\ca65\scanner.c(604): warning C4244: 'function': conversion from '__int64' to 'unsigned int', possible loss of data
+segdef.c
+segment.c
+sizeof.c
+span.c
+spool.c
+struct.c
+studyexpr.c
+symbol.c
+symentry.c
+symtab.c
+token.c
+C:\Users\shrap\mequanes\toolchain\src\ca65\token.c(334): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+toklist.c
+ulabel.c
+asserts.c
+bin.c
+binfmt.c
+cfgexpr.c
+condes.c
+C:\Users\shrap\mequanes\toolchain\src\ld65\condes.c(144): warning C4244: 'initializing': conversion from '__int64' to 'int', possible loss of data
+config.c
+dbgfile.c
+dbgsyms.c
+error.c
+exports.c
+expr.c
+extsyms.c
+fileinfo.c
+fileio.c
+C:\Users\shrap\mequanes\toolchain\src\ld65\fileio.c(169): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+filepath.c
+fragment.c
+global.c
+library.c
+lineinfo.c
+main.c
+C:\Users\shrap\mequanes\toolchain\src\ld65\main.c(113): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+mapfile.c
+memarea.c
+o65.c
+C:\Users\shrap\mequanes\toolchain\src\ld65\o65.c(895): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\ld65\o65.c(994): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\ld65\o65.c(1386): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\ld65\o65.c(1393): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\ld65\o65.c(1395): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+objdata.c
+objfile.c
+scanner.c
+scopes.c
+segments.c
+span.c
+spool.c
+tpool.c
+xex.c
+asminc.c
+C:\Users\shrap\mequanes\toolchain\src\da65\asminc.c(115): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+attrtab.c
+code.c
+C:\Users\shrap\mequanes\toolchain\src\da65\code.c(144): warning C4267: '=': conversion from 'size_t' to 'long', possible loss of data
+comments.c
+C:\Users\shrap\mequanes\toolchain\src\da65\comments.c(83): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+data.c
+error.c
+global.c
+handler.c
+infofile.c
+labels.c
+C:\Users\shrap\mequanes\toolchain\src\da65\labels.c(92): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\da65\labels.c(246): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\da65\labels.c(282): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+main.c
+opc4510.c
+opc45GS02.c
+opc6502.c
+opc6502dtv.c
+opc6502x.c
+opc65816.c
+opc65c02.c
+opc65ce02.c
+opc65sc02.c
+opchuc6280.c
+opcm740.c
+opctable.c
+opcw65c02.c
+output.c
+scanner.c
+segment.c
+C:\Users\shrap\mequanes\toolchain\src\da65\segment.c(83): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+error.c
+global.c
+main.c
+C:\Users\shrap\mequanes\toolchain\src\cl65\main.c(256): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cl65\main.c(283): warning C4244: 'initializing': conversion from '__int64' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cl65\main.c(425): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cl65\main.c(454): warning C4244: '=': conversion from 'intptr_t' to 'int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cl65\main.c(454): warning C4996: 'spawnvp': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _spawnvp. See online help for details.
+anonname.c
+asmcode.c
+asmlabel.c
+asmstmt.c
+assignment.c
+casenode.c
+codeent.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\codeent.c(433): warning C4244: 'function': conversion from '__int64' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\codeent.c(441): warning C4244: 'function': conversion from '__int64' to 'unsigned int', possible loss of data
+codegen.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\codegen.c(124): warning C4244: 'function': conversion from 'uintptr_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\codegen.c(126): warning C4244: 'function': conversion from 'uintptr_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\codegen.c(143): warning C4244: 'function': conversion from 'uintptr_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\codegen.c(145): warning C4244: 'function': conversion from 'uintptr_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\codegen.c(162): warning C4244: 'function': conversion from 'uintptr_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\codegen.c(164): warning C4244: 'function': conversion from 'uintptr_t' to 'unsigned int', possible loss of data
+codeinfo.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\codeinfo.c(969): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\codeinfo.c(983): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+codelab.c
+codeopt.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\codeopt.c(500): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+codeoptutil.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\codeoptutil.c(1041): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+codeseg.c
+compile.c
+coptadd.c
+coptbool.c
+coptc02.c
+coptcmp.c
+coptind.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptind.c(100): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptind.c(58): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+coptjmp.c
+coptlong.c
+coptmisc.c
+coptptrload.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrload.c(311): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrload.c(415): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrload.c(974): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrload.c(1103): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrload.c(1176): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrload.c(1247): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrload.c(1623): warning C4267: 'initializing': conversion from 'size_t' to 'int', possible loss of data
+coptptrstore.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrstore.c(114): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrstore.c(199): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\coptptrstore.c(706): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+coptpush.c
+coptshift.c
+coptsize.c
+coptstop.c
+coptstore.c
+coptsub.c
+copttest.c
+coptunary.c
+dataseg.c
+datatype.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\datatype.c(99): warning C4244: 'return': conversion from '__int64' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\datatype.c(258): warning C4267: 'return': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\datatype.c(261): warning C4267: 'return': conversion from 'size_t' to 'unsigned int', possible loss of data
+declare.c
+declattr.c
+error.c
+expr.c
+exprdesc.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\exprdesc.c(114): warning C4244: 'function': conversion from 'const uintptr_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\exprdesc.c(116): warning C4244: 'function': conversion from 'const uintptr_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\exprdesc.c(123): warning C4244: 'function': conversion from 'const uintptr_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\exprdesc.c(125): warning C4244: 'function': conversion from 'const uintptr_t' to 'unsigned int', possible loss of data
+funcdesc.c
+function.c
+global.c
+goto.c
+hexval.c
+ident.c
+incpath.c
+initdata.c
+input.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\input.c(119): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\input.c(201): warning C4244: 'function': conversion from '__int64' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\input.c(652): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+lineinfo.c
+litpool.c
+loadexpr.c
+locals.c
+loop.c
+macrotab.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\macrotab.c(142): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+main.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\main.c(483): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\main.c(664): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\main.c(958): warning C4244: 'function': conversion from '__int64' to 'unsigned int', possible loss of data
+opcodes.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\opcodes.c(623): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+output.c
+ppexpr.c
+pragma.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\pragma.c(276): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+preproc.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\preproc.c(1847): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\preproc.c(2190): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\preproc.c(2321): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\preproc.c(2374): warning C4267: 'function': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\preproc.c(2489): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+reginfo.c
+scanner.c
+scanstrbuf.c
+segments.c
+seqpoint.c
+shiftexpr.c
+stackptr.c
+standard.c
+staticassert.c
+stdfunc.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\stdfunc.c(1236): warning C4267: 'function': conversion from 'size_t' to 'long', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\stdfunc.c(1395): warning C4244: 'return': conversion from '__int64' to 'int', possible loss of data
+stdnames.c
+stmt.c
+swstmt.c
+symentry.c
+C:\Users\shrap\mequanes\toolchain\src\cc65\symentry.c(60): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\cc65\symentry.c(290): warning C4267: '=': conversion from 'size_t' to 'unsigned int', possible loss of data
+symtab.c
+testexpr.c
+textseg.c
+typecmp.c
+typeconv.c
+util.c
+wrappedcall.c
+add.c
+del.c
+error.c
+exports.c
+C:\Users\shrap\mequanes\toolchain\src\ar65\exports.c(80): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+extract.c
+fileio.c
+C:\Users\shrap\mequanes\toolchain\src\ar65\fileio.c(106): warning C4267: 'initializing': conversion from 'size_t' to 'unsigned int', possible loss of data
+global.c
+library.c
+C:\Users\shrap\mequanes\toolchain\src\ar65\library.c(259): warning C4996: 'getpid': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _getpid. See online help for details.
+list.c
+main.c
+objdata.c
+objfile.c
+6502.c
+error.c
+main.c
+memory.c
+paravirt.c
+C:\Users\shrap\mequanes\toolchain\src\sim65\paravirt.c(147): warning C4267: '-=': conversion from 'size_t' to 'unsigned int', possible loss of data
+C:\Users\shrap\mequanes\toolchain\src\sim65\paravirt.c(180): warning C4996: 'lseek': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _lseek. See online help for details.
+C:\Users\shrap\mequanes\toolchain\src\sim65\paravirt.c(250): warning C4996: 'open': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _open. See online help for details.
+C:\Users\shrap\mequanes\toolchain\src\sim65\paravirt.c(266): warning C4996: 'close': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _close. See online help for details.
+C:\Users\shrap\mequanes\toolchain\src\sim65\paravirt.c(322): warning C4996: 'read': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _read. See online help for details.
+C:\Users\shrap\mequanes\toolchain\src\sim65\paravirt.c(352): warning C4996: 'write': The POSIX name for this item is deprecated. Instead, use the ISO C and C++ conformant name: _write. See online help for details.
+peripherals.c
+trace.c
+[cc65] all tools built OK into C:\Users\shrap\mequanes\toolchain\bin-msvc

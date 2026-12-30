@@ -1,0 +1,9 @@
+gdscreenshot bytes: 245771 (expect 245771)
+center pixel (128,120) color-run lengths over 48 frames:
+  run 1: 6
+  run 2: 8
+  run 3: 8
+  run 4: 8
+  run 5: 8
+  run 6: 8
+  run 7: 2

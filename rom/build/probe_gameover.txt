@@ -1,0 +1,8 @@
+title f=30 state=0
+PLAY f=33 state=1 lives=0
+f=34 LIVES 0 -> 3 (state=1)
+f=101 LIVES 3 -> 2 (state=1)
+f=200 LIVES 2 -> 1 (state=1)
+f=298 LIVES 1 -> 0 (state=2)
+GAME OVER f=298 state=2 lives=0
+dump fb_gameover.raw: ok (state=2)

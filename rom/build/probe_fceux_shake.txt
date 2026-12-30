@@ -1,0 +1,8 @@
+dumped fb_eve_shake_base.raw
+BASE GS=1 HP=3 SHAKE_T=0
+DAMAGE i=2 HP=2 INVNC=59
+SHAKE_T after damage = 12
+dumped fb_eve_shake.raw
+SHAKE_T drain: 11,11,10,10,9,9,8,7,7,6,6,5,5,4,4,3
+AFTER GS=1 HP=2 SHAKE_T=3
+done

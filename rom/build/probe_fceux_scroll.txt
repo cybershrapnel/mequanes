@@ -1,0 +1,7 @@
+TITLE GS=0
+HUB GS=2 (expect 2)
+SCROLL GS=5 (expect 5)
+dumped fb_eve_scroll0.raw
+SCROLLED GS=5 (expect 5)
+dumped fb_eve_scroll1.raw
+done

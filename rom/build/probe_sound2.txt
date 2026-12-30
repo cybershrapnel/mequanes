@@ -1,0 +1,3 @@
+frame 205: SOUND ON freq=658.0 Hz vol=1.00
+frame 437: SOUND ON freq=200.1 Hz vol=1.00
+end: score=1 lives=2

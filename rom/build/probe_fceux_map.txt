@@ -1,0 +1,5 @@
+TITLE GS=0
+HUB GS=2 (expect 2)
+MAP GS=4 OW=0 (expect 4)
+dumped fb_eve_map.raw
+done

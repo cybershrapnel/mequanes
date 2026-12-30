@@ -1,0 +1,16 @@
+frames captured: 40, cpu steps: 397305, bad opcodes: []
+PPU end-state: mask=0A ctrl=80 palram=0f06000000060000000600000006000000000000000000000000000000000000
+NT0 nonzero=128 row0=0303030303030303030303030303030303030303030303030303030303030303 row14=030000000000000000000000040506070809050a000000000000000000000003
+--- frame 2 distinct colors: [(0, 0, 0), (117, 117, 117), (166, 0, 0)]
+    px(128,116) text-center  = (0, 0, 0)
+    px(128, 40) interior     = (0, 0, 0)
+    px(  4,  4) border-tl    = (166, 0, 0)
+    px(128,  4) top-border   = (166, 0, 0)
+    text-region mismatches: 0/512
+--- frame 3 distinct colors: [(0, 0, 0), (117, 117, 117), (166, 0, 0)]
+    px(128,116) text-center  = (0, 0, 0)
+    px(128, 40) interior     = (0, 0, 0)
+    px(  4,  4) border-tl    = (166, 0, 0)
+    px(128,  4) top-border   = (166, 0, 0)
+    text-region mismatches: 0/512
+PNGs: 40

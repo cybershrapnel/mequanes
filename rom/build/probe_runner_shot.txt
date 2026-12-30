@@ -1,0 +1,5 @@
+=== 30 frames ===
+dumped C:/Users/shrap/mequanes/rom/build/fb_fix_a.raw
+=== 150 frames ===
+dumped C:/Users/shrap/mequanes/rom/build/fb_fix_b.raw
+DONE

@@ -1,0 +1,5 @@
+HUB GS=2 (expect 2)
+SCROLL GS=5 (expect 5)
+AFTER-START GS=2 (expect 2 = overworld)
+EXIT OK
+done

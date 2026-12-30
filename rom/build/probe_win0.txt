@@ -1,0 +1,3 @@
+PLAY at f=30 state=1
+WIN state at f=42 (state=3)
+dump fb_win0.raw: ok (state=3)

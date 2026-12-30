@@ -1,0 +1,15 @@
+=== boot: 120 frames, watch NMI plumbing ===
+FRAME=5A (expect ~78: 120 minus ~10 NMI warmup + skips)
+PPUCTRL_M=80 (expect 80)  PPUMASK_M=0A (expect 0A)
+GATE=01 (0 or 1)  COLORIDX=02  MTIMER=06/20
+PPUMASK actual $2001 readback not possible; check render below
+COLORIDX 02 -> 03 over 40 frames (expect +1: timer fan-out works)
+=== input: hold UP 30 frames (expect PAD_STATE bit3 = 0x08) ===
+PAD_STATE=08 (expect 08 = Up held, bit3)
+=== release: one frame of PAD_EDGE then clear ===
+PAD_EDGE after release=00 (expect 00)
+=== tap A: exactly one frame of PAD_EDGE bit7 ===
+A tapped 6 frames: PAD_EDGE bit7 seen 1 frames during tap (expect 6), 0 after release (expect 0)
+=== screenshot: border must be visible (NMI applied PPUMASK) ===
+dumped fb_template.raw
+DONE TEMPLATE PATTERNS

@@ -1,0 +1,9 @@
+TITLE_ATTRS torso=3,3 legs=2,2 head=0,0
+DURING_HOLD FRAME=23 PAD_STATE=10 PAD_EDGE=00 GAME_STATE=2
+AFTER_START GAME_STATE=2
+TO_ARENA ok=true GAME_STATE=1 OW_SCR=2
+dumped fb_eve_outfit_idle.raw
+IDLE P_X=120 P_Y=192 E_X=197 attrs=3,3,2,2 tiles=2,3,4,5,6,7
+dumped fb_eve_outfit_walk.raw
+WALK P_X=138 P_Y=192 E_X=187 attrs=3,3,2,2 tiles=27,28,29,30,33,34
+done

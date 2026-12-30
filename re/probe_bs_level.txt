@@ -1,0 +1,37 @@
+=== watching $CB/$CD/$C0/$C1 for 60 frames after boot ===
+f001: $CB=00 $CD=FF ptr=$0000 state05=FF
+f008: $CB=01 $CD=00 ptr=$0000 state05=00
+f009: $CB=00 $CD=01 ptr=$C58D state05=01
+=== first-unpack snapshot (pointer + work RAM fields) ===
+$C0=$8D $C1=$C5 -> ptr=$C58D (PRG $858D)
+$C8=$98 $C9=$C5
+work RAM: $073C=$%02X $073D=$%02X $0741=$%02X $0742=$%02X $0723=$%02X $0724=$%02X $0728=$%02X $0729=$%02X
+fixed init: $07B0=$%02X $07B1=$%02X $07B8=$%02X $07B9=$%02X $07A8=$%02X $07A9=$%02X $CC=$%02X $CA=$%02X
+=== record bytes at pointer (PRG, 16 bytes) ===
+record: 95 C5 07 00 00 00 98 C5 00 FE 00 9A C5 08 00 AE
+=== pointer table at runtime ($C58B + 2i, 20 words) ===
+  [ 0] $C58D
+  [ 1] $C595
+  [ 2] $0007
+  [ 3] $0000
+  [ 4] $C598
+  [ 5] $FE00
+  [ 6] $9A00
+  [ 7] $08C5
+  [ 8] $AE00
+  [ 9] $B1C5
+  [10] $B4C5
+  [11] $B9C5
+  [12] $BCC5
+  [13] $D3C5
+  [14] $EAC5
+  [15] $F7C5
+  [16] $22C5
+  [17] $04C6
+  [18] $0042
+  [19] $7804
+=== watch $CB/$CD/$05 for 500 more frames (level progression?) ===
+f+282: $CB=00 $CD=01 ptr=$C58D state=02
+f+283: $CB=00 $CD=01 ptr=$C58D state=03
+f+288: $CB=00 $CD=01 ptr=$C58D state=05
+DONE LEVEL PROBE

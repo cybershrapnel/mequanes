@@ -1,0 +1,112 @@
+# Local changes to the FCEUX emulator rebuild (vendored into this repo)
+# Base commit: 906dc84312dff734d602ea54d588a93bd388a7f0 Updated all workflows to not reference Node 20.
+
+diff --git a/src/lua-engine.cpp b/src/lua-engine.cpp
+index 3dfff3a..2774b4d 100644
+--- a/src/lua-engine.cpp
++++ b/src/lua-engine.cpp
+@@ -7455,7 +7455,12 @@ int FCEU_LoadLuaCode(const char *filename, const char *arg)
+ 
+ 		L = lua_open();
+ 		luaL_openlibs(L);
+-		#if defined( __WIN_DRIVER__) && !defined(NEED_MINGW_HACKS)
++		#if defined( __WIN_DRIVER__) && !defined(NEED_MINGW_HACKS) && defined(FCEUX_LUA_EXTRAS)
++		// mequanes build note: FCEUX_LUA_EXTRAS is OFF by default. These optional
++		// Lua modules (IUP GUI toolkit, winapi/im/cd TAS-tool bindings, luasocket,
++		// mime) ship only as the prebuilt luaperks.lib in upstream. Define
++		// FCEUX_LUA_EXTRAS in PreprocessorDefinitions to re-enable once you have
++		// built those modules from source (see reference/tastoolssrc + IUP).
+ 		iuplua_open(L);
+ 		iupcontrolslua_open(L);
+ 		luaopen_winapi(L);
+diff --git a/vc/vc14_fceux.vcxproj b/vc/vc14_fceux.vcxproj
+index e9ca00d..4ed3540 100644
+--- a/vc/vc14_fceux.vcxproj
++++ b/vc/vc14_fceux.vcxproj
+@@ -180,8 +180,7 @@
+       <VerboseOutput>true</VerboseOutput>
+     </Manifest>
+     <PostBuildEvent>
+-      <Command>xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z.dll" "$(OutDir)"
+-xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
++      <Command>rem mequanes: 7z.dll post-build copy disabled (no prebuilt binaries in this build)</Command>
+     </PostBuildEvent>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+@@ -223,8 +222,7 @@ xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
+       <AdditionalManifestFiles>$(ProjectDir)../src/drivers/win/fceu_x86.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+     </Manifest>
+     <PostBuildEvent>
+-      <Command>xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z.dll" "$(OutDir)"
+-xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
++      <Command>rem mequanes: 7z.dll post-build copy disabled (no prebuilt binaries in this build)</Command>
+     </PostBuildEvent>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='PublicRelease|Win32'">
+@@ -267,8 +265,7 @@ xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
+       <AdditionalManifestFiles>$(ProjectDir)../src/drivers/win/fceu_x86.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+     </Manifest>
+     <PostBuildEvent>
+-      <Command>xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z.dll" "$(OutDir)"
+-xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
++      <Command>rem mequanes: 7z.dll post-build copy disabled (no prebuilt binaries in this build)</Command>
+     </PostBuildEvent>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+@@ -291,7 +288,7 @@ xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
+       <DisableSpecificWarnings>4267;4244;</DisableSpecificWarnings>
+     </ClCompile>
+     <Link>
+-      <AdditionalDependencies>comctl32.lib;ws2_32.lib;vfw32.lib;winmm.lib;htmlhelp.lib;../src/drivers/win/directx/x64/dsound.lib;../src/drivers/win/directx/x64/dxguid.lib;../src/drivers/win/directx/x64/ddraw.lib;../src/drivers/win/directx/x64/dinput.lib;../src/drivers/win/lua/x64/lua51.lib;../src/drivers/win/lua/x64/luaperks.lib;psapi.lib;mpr.lib;%(AdditionalDependencies)</AdditionalDependencies>
++      <AdditionalDependencies>comctl32.lib;ws2_32.lib;vfw32.lib;winmm.lib;htmlhelp.lib;dsound.lib;dxguid.lib;ddraw.lib;..\src\drivers\win\directx\x64\dinput.lib;..\..\deps\lua-5.1.4\build-msvc\lua51.lib;psapi.lib;mpr.lib;%(AdditionalDependencies)</AdditionalDependencies>
+       <GenerateDebugInformation>true</GenerateDebugInformation>
+       <SubSystem>Windows</SubSystem>
+       <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
+@@ -302,8 +299,7 @@ xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
+       <Command>"%windir%\system32\cscript" /nologo /E:JScript "defaultconfig\make_scmrev.h.js"</Command>
+     </PreBuildEvent>
+     <PostBuildEvent>
+-      <Command>xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z.dll" "$(OutDir)"
+-xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
++      <Command>rem mequanes: 7z.dll post-build copy disabled (no prebuilt binaries in this build)</Command>
+     </PostBuildEvent>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+@@ -327,7 +323,7 @@ xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
+       <DisableSpecificWarnings>4267;4244;</DisableSpecificWarnings>
+     </ClCompile>
+     <Link>
+-      <AdditionalDependencies>comctl32.lib;ws2_32.lib;vfw32.lib;winmm.lib;htmlhelp.lib;../src/drivers/win/directx/x64/dsound.lib;../src/drivers/win/directx/x64/dxguid.lib;../src/drivers/win/directx/x64/ddraw.lib;../src/drivers/win/directx/x64/dinput.lib;../src/drivers/win/lua/x64/lua51.lib;../src/drivers/win/lua/x64/luaperks.lib;psapi.lib;mpr.lib;%(AdditionalDependencies)</AdditionalDependencies>
++      <AdditionalDependencies>comctl32.lib;ws2_32.lib;vfw32.lib;winmm.lib;htmlhelp.lib;dsound.lib;dxguid.lib;ddraw.lib;..\src\drivers\win\directx\x64\dinput.lib;..\..\deps\lua-5.1.4\build-msvc\lua51.lib;psapi.lib;mpr.lib;%(AdditionalDependencies)</AdditionalDependencies>
+       <GenerateDebugInformation>true</GenerateDebugInformation>
+       <SubSystem>Windows</SubSystem>
+       <OptimizeReferences>true</OptimizeReferences>
+@@ -340,8 +336,7 @@ xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
+       <Command>"%windir%\system32\cscript" /nologo /E:JScript "defaultconfig\make_scmrev.h.js"</Command>
+     </PreBuildEvent>
+     <PostBuildEvent>
+-      <Command>xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z.dll" "$(OutDir)"
+-xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
++      <Command>rem mequanes: 7z.dll post-build copy disabled (no prebuilt binaries in this build)</Command>
+     </PostBuildEvent>
+   </ItemDefinitionGroup>
+   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='PublicRelease|x64'">
+@@ -365,7 +360,7 @@ xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
+       <DisableSpecificWarnings>4267;4244;</DisableSpecificWarnings>
+     </ClCompile>
+     <Link>
+-      <AdditionalDependencies>comctl32.lib;ws2_32.lib;vfw32.lib;winmm.lib;htmlhelp.lib;../src/drivers/win/directx/x64/dsound.lib;../src/drivers/win/directx/x64/dxguid.lib;../src/drivers/win/directx/x64/ddraw.lib;../src/drivers/win/directx/x64/dinput.lib;../src/drivers/win/lua/x64/lua51.lib;../src/drivers/win/lua/x64/luaperks.lib;psapi.lib;mpr.lib;%(AdditionalDependencies)</AdditionalDependencies>
++      <AdditionalDependencies>comctl32.lib;ws2_32.lib;vfw32.lib;winmm.lib;htmlhelp.lib;dsound.lib;dxguid.lib;ddraw.lib;..\src\drivers\win\directx\x64\dinput.lib;..\..\deps\lua-5.1.4\build-msvc\lua51.lib;psapi.lib;mpr.lib;%(AdditionalDependencies)</AdditionalDependencies>
+       <GenerateDebugInformation>true</GenerateDebugInformation>
+       <SubSystem>Windows</SubSystem>
+       <OptimizeReferences>true</OptimizeReferences>
+@@ -378,8 +373,7 @@ xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
+       <Command>"%windir%\system32\cscript" /nologo /E:JScript "defaultconfig\make_scmrev.h.js"</Command>
+     </PreBuildEvent>
+     <PostBuildEvent>
+-      <Command>xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z.dll" "$(OutDir)"
+-xcopy /y /d "$(ProjectDir)\..\src\drivers\win\7z_64.dll" "$(OutDir)"</Command>
++      <Command>rem mequanes: 7z.dll post-build copy disabled (no prebuilt binaries in this build)</Command>
+     </PostBuildEvent>
+   </ItemDefinitionGroup>
+   <ItemGroup>

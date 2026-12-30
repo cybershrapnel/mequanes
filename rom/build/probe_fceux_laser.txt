@@ -1,0 +1,3 @@
+dumped fb_eve_laser.raw
+LASER_T=17 LASER_X=138 E_X=193 E_ALIVE=1
+done

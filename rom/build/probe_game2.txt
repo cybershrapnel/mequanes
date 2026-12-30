@@ -1,0 +1,3 @@
+A moved-left 40f: playerX=85 lives=3 over=0
+B idle 250f: lives=2 score=0 over=0
+C idle +600f: lives=0 over=1 score=0

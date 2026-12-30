@@ -1,0 +1,36 @@
+Modules list:
+-------------
+eve.o:
+    CODE              Offs=000000  Size=001662  Align=00001  Fill=0000
+    RODATA            Offs=000000  Size=00007F  Align=00001  Fill=0000
+    ZEROPAGE          Offs=000000  Size=000043  Align=00001  Fill=0000
+    HEADER            Offs=000000  Size=00000F  Align=00001  Fill=0000
+    VECTORS           Offs=000000  Size=000006  Align=00001  Fill=0000
+    CHRDATA           Offs=000000  Size=000510  Align=00001  Fill=0000
+
+
+Segment list:
+-------------
+Name                   Start     End    Size  Align
+----------------------------------------------------
+HEADER                000000  00000E  00000F  00001
+ZEROPAGE              000002  000044  000043  00001
+CHRDATA               006000  00650F  000510  00001
+CODE                  008000  009661  001662  00001
+RODATA                009662  0096E0  00007F  00001
+VECTORS               00FFFA  00FFFF  000006  00001
+
+
+Exports list by name:
+---------------------
+
+
+
+Exports list by value:
+----------------------
+
+
+
+Imports list:
+-------------
+

@@ -1,0 +1,4 @@
+A idle 205f:      score=1 playerX=120 blockX=168 blockY=0
+B after RIGHT 20f: playerX=140
+C after LEFT 40f:  playerX=100
+D idle +60f:       score=1 blockX=168 blockY=120

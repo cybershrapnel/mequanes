@@ -1,0 +1,7 @@
+framecount=59
+fbvis_h len=245771
+fbvis_h.raw written
+  bytes12-27: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+fbemu_h len=245771
+fbemu_h.raw written
+  bytes12-27: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00

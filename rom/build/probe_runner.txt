@@ -1,0 +1,24 @@
+[A idle30 f=30] score=0 lives=3 over=0 playerY=120 obs0=(218,40)
+  baseline: score=0 lives=3 over=0 playerY=120 (expect 0/3/0/120)
+[B up40 f=70] score=0 lives=3 over=0 playerY=98 obs0=(174,40)
+  UP: playerY 120 -> 98 (decreased: true)
+[C down60 f=130] score=1 lives=3 over=0 playerY=131 obs0=(108,40)
+  DOWN: playerY 98 -> 131 (increased: true)
+  D+50  score=2 lives=3 obs0X=42 playerY=131
+  D+100  score=3 lives=3 obs0X=221 playerY=131
+  D+150  score=4 lives=3 obs0X=125 playerY=131
+  D+200  score=4 lives=2 obs0X=50 playerY=131
+[D idle200 f=330] score=4 lives=2 over=0 playerY=131 obs0=(50,144)
+  drift/score: score 1 -> 4 (climbed: true)
+dumped C:/Users/shrap/mequanes/rom/build/fb_runner_play.raw
+E: steering into obstacles...
+  HIT 1 (f=477): lives 2->1  obs0=(248,232) playerY=72
+  HIT 2 (f=835): lives 1->0  obs0=(113,16) playerY=101
+[E end f=841] score=17 lives=0 over=1 playerY=101 obs0=(113,16)
+  hits=2 game_over=true lives=0 (expect over=*** lives=0)
+  hit sound: square1 volume>0 after hit: true (max freq 200.1 Hz, expect ~200)
+dumped C:/Users/shrap/mequanes/rom/build/fb_runner_over.raw
+  freeze: mirrors identical after +30f: true (game-over skips _commit)
+[F restarted f=921] score=0 lives=3 over=0 playerY=120 obs0=(194,40)
+  restart: score=0 lives=3 over=0 playerY=120 (expect 0/3/0/120)
+DONE

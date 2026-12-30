@@ -1,0 +1,6 @@
+LVL1 MAX=3 HP=3 s25Y=240 s26Y=240
+dumped fb_eve_lvl2.raw
+LVL2 MAX=4 HP=4 s25Y=16 s25t=23 s25X=40 s26Y=240
+dumped fb_eve_lvl3.raw
+LVL3 MAX=5 HP=5 s26Y=16 s26t=23 s26a=0 s26X=48 defeats=25
+done

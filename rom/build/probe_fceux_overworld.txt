@@ -1,0 +1,13 @@
+SCR0: OW_SCR=0 P_X=120 GAME_STATE=2
+dumped fb_eve_ow0.raw
+SCR1: OW_SCR=1 P_X=0 GAME_STATE=2
+dumped fb_eve_ow1.raw
+SCR2: OW_SCR=2 P_X=0 GAME_STATE=2
+dumped fb_eve_ow2.raw
+SCR3: OW_SCR=3 P_X=2 GAME_STATE=2
+dumped fb_eve_ow3.raw
+SCR4: OW_SCR=4 P_X=0 GAME_STATE=2
+dumped fb_eve_ow4.raw
+SCR5: OW_SCR=5 P_X=0 GAME_STATE=2
+dumped fb_eve_ow5.raw
+done

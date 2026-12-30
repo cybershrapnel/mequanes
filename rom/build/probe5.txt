@@ -1,0 +1,7 @@
+t=40: FRAME=$25 (37)
+t=40 PALRAM: $3F00=0F $3F01=00 $3F02=00 $3F03=00
+t=40 screen: 1 colors
+t=80: FRAME=$4D (77)
+t=80 PALRAM: $3F00=0F $3F01=00 $3F02=00 $3F03=00
+t=80 screen: 1 colors
+probe5: done

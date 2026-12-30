@@ -1,0 +1,12 @@
+--- immediately after frameadvance (vblank boundary) ---
+A dance-read $3F01 = 00 (expect 18)
+A dance-read $3F11 = 00 (expect 30)
+A ppu.readbyte $3F01 = 18
+A ppu.readbyte $3F11 = 30
+--- 15 frames later (mid-frame) ---
+B dance-read $3F01 = 00 (expect 18)
+B dance-read $3F11 = 00 (expect 30)
+B dance-read $2000 = 00 (expect 01)
+B dance-read $2001 = 00 (expect 02)
+B ppu.readbyte $3F01 = 18
+DONE

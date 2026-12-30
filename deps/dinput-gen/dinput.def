@@ -1,0 +1,5 @@
+LIBRARY dinput.dll
+EXPORTS
+    DirectInputCreateEx
+    c_dfDIJoystick2=DATA
+    c_dfDIKeyboard=DATA

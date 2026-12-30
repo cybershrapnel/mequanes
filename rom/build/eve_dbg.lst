@@ -1,0 +1,1083 @@
+ca65 V2.19 - mequanes-msvc
+Main file   : rom/src/eve.nes.asm
+Current file: rom/src/eve.nes.asm
+
+000000r 1               ; ============================================================================
+000000r 1               ; mequanes EVE (from template) — minimal, correct, verified NES ROM framework
+000000r 1               ; ----------------------------------------------------------------------------
+000000r 1               ; Starting point for a real game.  Shows a checker border around a clear
+000000r 1               ; canvas and cycles the border color every 32 frames so you can SEE the
+000000r 1               ; whole pipeline (scaffold -> build -> emulate -> verify) working.
+000000r 1               ;
+000000r 1               ; Distilled from the proven title.nes.  Hard-won rules baked in:
+000000r 1               ;
+000000r 1               ;   1. The 4 BG palettes live at $3F00/$3F04/$3F08/$3F0C (color0 each), so
+000000r 1               ;      color1 = $3F01/$3F05/$3F09/$3F0D.  NEVER write BG colors to $3F10+
+000000r 1               ;      (sprite-palette/mirror region) — that exact bug greyed out the title
+000000r 1               ;      screen.  See PROGRESS.md "Palette bug".
+000000r 1               ;   2. Palette RAM bytes are 6-bit INDICES into the 64-color master palette
+000000r 1               ;      (emulator/src/palettes/palettes.h, "pal palette[512]"), NOT R/G/B.
+000000r 1               ;   3. PPUMASK (FCEUX ppu.cpp:50-56): bit0=greyscale, bit1=BGLeft8,
+000000r 1               ;      bit2=SpriteLeft8, bit3=ScreenON(BG), bit4=SpriteON, bits5-7=emphasis.
+000000r 1               ;      %00001010 = BG on, cosmetics off.  bit0 MUST stay 0.
+000000r 1               ;   4. Nametable fill: count rows from $00 (ldx #$00 + cpx #30).  ldx #30
+000000r 1               ;      wraps X and sweeps 256 rows, zeroing all palette RAM.
+000000r 1               ;   5. CHR tiles are 2bpp PLANAR in 8+8 layout: bytes 0-7 = plane0 rows 0-7,
+000000r 1               ;      bytes 8-15 = plane1 rows 0-7.  Pixel color = (plane1 bit << 1) | plane0 bit -> 0..3.
+000000r 1               ;      Fetch: p0 = chr[tile*16 + fine_y], p1 = chr[tile*16 + fine_y + 8].  NOT interleaved (2n/2n+1).
+000000r 1               ;   6. The attribute table ($23C0-$23FF, 64 bytes) is undefined at power-on
+000000r 1               ;      on real hardware — clear it with EXACTLY 64 writes (more overflows
+000000r 1               ;      into the $2400 mirror of nametable row 0).
+000000r 1               ;   7. APU: write $4017=$80 to inhibit the level-triggered frame IRQ.
+000000r 1               ;   8. $2006/$2007 writes during rendering corrupt the current scanline's
+000000r 1               ;      fetches — do PPU updates in vblank (the NMI handler below).
+000000r 1               ;   9. $2006 writes set T AND the scroll latches (FCEUX ppu.cpp B2006:
+000000r 1               ;      ppur._ht = V & 31).  After ANY mid-frame $2006 write, restore a known
+000000r 1               ;      good state: PPUADDR -> $2000 FIRST, THEN two $2005 writes (scroll 0).
+000000r 1               ;      A bare $2005 pair leaves T in the pattern table ($3F00 & $8C1F =
+000000r 1               ;      $0C00) -> all-black screen.  FCEUX reproduces this faithfully;
+000000r 1               ;      nesemu does NOT model it and will never catch it.  This applies to
+000000r 1               ;      RESET init too: a bare $2005 pair right after $3Fxx palette writes
+000000r 1               ;      banded the BG (runner.nes, pre-fix).
+000000r 1               ;   10. SCROLLING?  Fill BOTH nametables.  The BG fetcher wraps past
+000000r 1               ;      nametable col 31 (ht carry -> h bit -> $2400+ fetch), but FCEUX's
+000000r 1               ;      NROM::Power maps $2400 to SEPARATE storage (vnapage[1]=NTARAM+$400),
+000000r 1               ;      ignoring this header's horizontal-mirror bit — a single-NAM fill
+000000r 1               ;      leaves the wrap reading blank: black wedge on the right growing as
+000000r 1               ;      256-(scroll mod 256) px.  Real HW mirrors $2400==$2000 (seamless)
+000000r 1               ;      and nesemu wraps correctly, so ONLY FCEUX shows it.  Fill $2000 and
+000000r 1               ;      $2400 (+ both attr tables $23C0/$27C0) and verify scroll PAST the
+000000r 1               ;      256px wrap (frames 270/350 — short tests never cross it).
+000000r 1               ;      Reference impl: rom/src/runner.nes.asm (_fill_stripes/_clear_attrs);
+000000r 1               ;      full story: PROGRESS.md "Wrap wedge".
+000000r 1               ;
+000000r 1               ; Patterns 11-15 below are distilled from reverse-engineering BombSweeper
+000000r 1               ; (SnowBro, public domain) — full analysis: re/RE-NOTES.md.  They are the
+000000r 1               ; architecture of a real, shipped NES game, not theory.
+000000r 1               ;
+000000r 1               ;  11. NMI-SINGLE-WRITER PPU.  The main loop never writes $2000-$2007 for
+000000r 1               ;      presentation; it preps OAM shadow / nametable data / zero-page state,
+000000r 1               ;      and the NMI owns every PPU register write (PPUCTRL/PPUMASK mirrored in
+000000r 1               ;      ZP, scroll in ZP).  This makes the rule-9 T-latch race impossible by
+000000r 1               ;      construction — runner.nes hit exactly that race during screen
+000000r 1               ;      transitions; this design kills the whole bug class.
+000000r 1               ;  12. FRAME-PACING GATE.  NMI sets GATE=*** when it runs its body; the main
+000000r 1               ;      loop clears GATE each iteration; `lda GATE; bne done` skips the body
+000000r 1               ;      if it already ran.  BombSweeper uses this because its busy-wait loop
+000000r 1               ;      can miss vblanks — the gate degrades gracefully (a skipped frame)
+000000r 1               ;      instead of double-DMA / double-ticking.  Cheap insurance for any
+000000r 1               ;      loop that is not hard-locked to vblank.
+000000r 1               ;  13. INPUT SAMPLED IN THE NMI + EDGE DETECT.  Strobe $4016, shift 8 reads
+000000r 1               ;      into PAD_STATE (bit0=Right ... bit7=A — same order as our shift-in
+000000r 1               ;      read loop), then (old EOR new) AND new = PAD_EDGE "just pressed".
+000000r 1               ;      Deterministic timing vs main-loop jitter; menus/jumps get free edges.
+000000r 1               ;      The main loop consumes PAD_STATE (held) / PAD_EDGE (tap).
+000000r 1               ;  14. MASTER TIMER FAN-OUT.  One counter ticks down each frame; on expiry it
+000000r 1               ;      reloads and bumps a phase byte (here: the palette-cycle index).  One
+000000r 1               ;      timer can drive N independent animations/cooldowns — BombSweeper fans
+000000r 1               ;      one tick out to 8 entity timers ($15-$1C).
+000000r 1               ;  15. TABLE-DRIVEN STATES.  BombSweeper's whole game is a 2-byte-per-state
+000000r 1               ;      handler table + a stack trampoline dispatcher (pop return addr, push
+000000r 1               ;      table[state], RTS — the handler's RTS lands back in the main loop).
+000000r 1               ;      States become data; transitions are `STA state; JMP`.  Not inline
+000000r 1               ;      here (the template stays minimal) — copy the pattern from
+000000r 1               ;      re/RE-NOTES.md "State dispatch" when a game outgrows an if/else.
+000000r 1               ;
+000000r 1               ;   PRG: 32 KiB @ $8000 (mapper 0, horizontal mirror).  CHR: 8 KiB.
+000000r 1               ;
+000000r 1               ; Toolkit (from repo root):
+000000r 1               ;   python tools/mk.py new   <name>    scaffold rom/src/<name>.nes.asm
+000000r 1               ;   python tools/mk.py build <name>    ca65 + ld65 -> rom/build/<name>.nes
+000000r 1               ;   python tools/mk.py check <name>    render via nesemu.py + diagnostics
+000000r 1               ;   python tools/mk.py fceu  <name>    render via real FCEUX + PNG + block map
+000000r 1               ;   python tools/mk.py all   <name>    build + check + fceu
+000000r 1               ; ============================================================================
+000000r 1               
+000000r 1               ; ---- PPU / APU / I/O registers ----
+000000r 1               PPUCTRL   = $2000
+000000r 1               PPUMASK   = $2001
+000000r 1               PPUSTATUS = $2002
+000000r 1               OAMADDR   = $2003
+000000r 1               PPUSCROLL = $2005
+000000r 1               PPUADDR   = $2006
+000000r 1               PPUDATA   = $2007
+000000r 1               OAMDMA    = $4014
+000000r 1               
+000000r 1               ; ---- tile indices ----
+000000r 1               TILE_BLANK   = $00
+000000r 1               TILE_CHECKER = $01
+000000r 1               ; tiles 2-7: Eve sprite (OAM only)
+000000r 1               ; tiles 8-14: font glyphs  15: ground
+000000r 1               T_E = 8
+000000r 1               T_V = 9
+000000r 1               T_P = 10
+000000r 1               T_R = 11
+000000r 1               T_S = 12
+000000r 1               T_T = 13
+000000r 1               T_A = 14
+000000r 1               T_GROUND = 15
+000000r 1               ; ---- input bits (template ReadPad order: bit0=R 1=L 2=D 3=U 4=Start 5=Sel 6=B 7=A) ----
+000000r 1               BTN_R     = %00000001
+000000r 1               BTN_L     = %00000010
+000000r 1               BTN_START = %00010000
+000000r 1               BTN_A     = %10000000
+000000r 1               ; ---- game constants ----
+000000r 1               GROUND_Y  = 192         ; Eve's OAM Y when standing (feet on the ground row)
+000000r 1               P_SPEED   = 2           ; walk speed px/frame
+000000r 1               
+000000r 1               ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
+000000r 1               ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
+000000r 1               .segment "ZEROPAGE"
+000000r 1  xx           FRAME:   .res 1       ; incremented once per NMI body (vblank)
+000001r 1  xx           TMP:     .res 1       ; scratch lo
+000002r 1  xx           TMP2:    .res 1       ; scratch hi
+000003r 1               ; --- pattern 11: NMI-single-writer PPU state (main loop writes these, NMI applies) ---
+000003r 1  xx           PPUCTRL_M: .res 1     ; PPUCTRL value the NMI writes to $2000 every frame
+000004r 1  xx           PPUMASK_M: .res 1     ; PPUMASK value the NMI writes to $2001 every frame
+000005r 1  xx           SCROLL_X:  .res 1     ; scroll X the NMI writes to $2005 (first write)
+000006r 1  xx           SCROLL_Y:  .res 1     ; scroll Y the NMI writes to $2005 (second write)
+000007r 1               ; --- pattern 12: frame-pacing gate ---
+000007r 1  xx           GATE:      .res 1     ; NMI sets 1 when body runs; main loop clears each iteration
+000008r 1               ; --- pattern 13: NMI-sampled input ---
+000008r 1  xx           PAD_STATE: .res 1     ; controller held state (bit0=R 1=L 2=D 3=U 4=Start 5=Sel 6=B 7=A)
+000009r 1  xx           PAD_EDGE:  .res 1     ; just-pressed this frame (state AND (old EOR state))
+00000Ar 1               ; --- pattern 14: master timer fan-out ---
+00000Ar 1  xx           MTIMER:    .res 1     ; counts down each NMI body
+00000Br 1  xx           MRELOAD:   .res 1     ; reload value (set in RESET)
+00000Cr 1  xx           COLORIDX:  .res 1     ; fan-out output: palette-cycle index (0-15)
+00000Dr 1               ; --- EVE game state ---
+00000Dr 1  xx           GAME_STATE:.res 1     ; 0=TITLE  1=PLAY
+00000Er 1  xx           P_X:       .res 1     ; Eve x (OAM X of her left column)
+00000Fr 1  xx           P_Y:       .res 1     ; Eve y (OAM Y of her top row)
+000010r 1  xx           P_VY:      .res 1     ; vertical velocity (signed -8..+8)
+000011r 1  xx           P_GR:      .res 1     ; grounded flag (1 = standing on ground)
+000012r 1               
+000012r 1               ; ============================================================================
+000012r 1               ; iNES header (must be the first 16 bytes of the file)
+000012r 1               ; ============================================================================
+000012r 1               .segment "HEADER"
+000000r 1  4E 45 53 1A    .byte $4E, $45, $53, $1A   ; "NES" + $1A EOF marker
+000004r 1  02             .byte 2                    ; PRG banks: 2 x 16 KiB = 32 KiB
+000005r 1  01             .byte 1                    ; CHR banks: 1 x 8 KiB
+000006r 1  01             .byte %00000001            ; mapper 0, horizontal mirroring, no trainer/VS
+000007r 1  00             .byte 0                    ; PRG-RAM banks: 0
+000008r 1  00 00 00 00    .byte 0, 0, 0, 0, 0, 0, 0  ; padding
+00000Cr 1  00 00 00     
+00000Fr 1               
+00000Fr 1               ; ============================================================================
+00000Fr 1               ; Interrupt vectors (last 6 bytes of the 32 KiB PRG block)
+00000Fr 1               ; ============================================================================
+00000Fr 1               .segment "VECTORS"
+000000r 1  rr rr          .word NMI
+000002r 1  rr rr          .word RESET
+000004r 1  rr rr          .word IRQ
+000006r 1               
+000006r 1               ; ============================================================================
+000006r 1               ; Code
+000006r 1               ; ============================================================================
+000006r 1               .segment "CODE"
+000000r 1               
+000000r 1               RESET:
+000000r 1  78             sei
+000001r 1  D8             cld
+000002r 1  A2 FF          ldx #$FF
+000004r 1  9A             txs
+000005r 1               
+000005r 1                 ; wait for reliable vblanks (power-on PPU needs a beat)
+000005r 1  20 rr rr       jsr WaitVBlank
+000008r 1  20 rr rr       jsr WaitVBlank
+00000Br 1               
+00000Br 1                 ; APU: silence + inhibit the frame-counter IRQ (level-triggered on real HW)
+00000Br 1  A9 00          lda #$00
+00000Dr 1  8D 15 40       sta $4015
+000010r 1  A9 80          lda #$80
+000012r 1  8D 17 40       sta $4017
+000015r 1               
+000015r 1                 ; PPUCTRL: NMI on vblank, nametable base $2000, BG+sprite CHR base $0000
+000015r 1  A9 80          lda #%10000000
+000017r 1  8D 00 20       sta PPUCTRL          ; direct write: the first NMI cannot fire until this bit is set
+00001Ar 1  85 rr          sta PPUCTRL_M        ; pattern 11: mirror — the NMI re-applies it every frame
+00001Cr 1               
+00001Cr 1                 ; rendering OFF while initializing
+00001Cr 1  A9 00          lda #$00
+00001Er 1  8D 01 20       sta PPUMASK
+000021r 1  A9 1A          lda #%00011010
+000023r 1  85 rr          sta PPUMASK_M        ; pattern 11: first NMI after cli turns rendering on (BG + SPRITES)
+000025r 1               
+000025r 1                 ; zero $0200-$02FF, then DMA it into OAM (all sprites off-screen)
+000025r 1  A2 00          ldx #$00
+000027r 1  A9 00          lda #$00
+000029r 1               _zero_oam_src:
+000029r 1  9D 00 02       sta $0200,x
+00002Cr 1  E8             inx
+00002Dr 1  D0 FA          bne _zero_oam_src        ; 256 stores (X wraps $FF -> $00)
+00002Fr 1  A9 00          lda #$00
+000031r 1  8D 03 20       sta OAMADDR
+000034r 1  A9 02          lda #$02
+000036r 1  8D 14 40       sta OAMDMA
+000039r 1               
+000039r 1                 ; ---- EVE: 6 OAM slots, idle sprite at screen center.  shadow $0200+4i:
+000039r 1                 ;      +0=Y +1=tile +2=attr +3=X; the NMI DMAs this shadow every frame.
+000039r 1                 ;      head Y=100 (tiles 2,3 attr0), torso Y=108 (tiles 4,5 attr1),
+000039r 1                 ;      legs Y=116 (tiles 6,7 attr1); left col X=120, right col X=128. ----
+000039r 1  A9 64          lda #$64
+00003Br 1  8D 00 02       sta $0200
+00003Er 1  A9 02          lda #2
+000040r 1  8D 01 02       sta $0201
+000043r 1  A9 00          lda #$00
+000045r 1  8D 02 02       sta $0202          ; attr0 = pal0 (red/skin/white)
+000048r 1  A9 78          lda #$78
+00004Ar 1  8D 03 02       sta $0203
+00004Dr 1  A9 64          lda #$64
+00004Fr 1  8D 04 02       sta $0204
+000052r 1  A9 03          lda #3
+000054r 1  8D 05 02       sta $0205
+000057r 1  A9 00          lda #$00
+000059r 1  8D 06 02       sta $0206
+00005Cr 1  A9 80          lda #$80
+00005Er 1  8D 07 02       sta $0207
+000061r 1  A9 6C          lda #$6C
+000063r 1  8D 08 02       sta $0208
+000066r 1  A9 04          lda #4
+000068r 1  8D 09 02       sta $0209
+00006Br 1  A9 01          lda #$01
+00006Dr 1  8D 0A 02       sta $020A          ; attr1 = pal1 (blue/purple/green)
+000070r 1  A9 78          lda #$78
+000072r 1  8D 0B 02       sta $020B
+000075r 1  A9 6C          lda #$6C
+000077r 1  8D 0C 02       sta $020C
+00007Ar 1  A9 05          lda #5
+00007Cr 1  8D 0D 02       sta $020D
+00007Fr 1  A9 01          lda #$01
+000081r 1  8D 0E 02       sta $020E
+000084r 1  A9 80          lda #$80
+000086r 1  8D 0F 02       sta $020F
+000089r 1  A9 74          lda #$74
+00008Br 1  8D 10 02       sta $0210
+00008Er 1  A9 06          lda #6
+000090r 1  8D 11 02       sta $0211
+000093r 1  A9 01          lda #$01
+000095r 1  8D 12 02       sta $0212
+000098r 1  A9 78          lda #$78
+00009Ar 1  8D 13 02       sta $0213
+00009Dr 1  A9 74          lda #$74
+00009Fr 1  8D 14 02       sta $0214
+0000A2r 1  A9 07          lda #7
+0000A4r 1  8D 15 02       sta $0215
+0000A7r 1  A9 01          lda #$01
+0000A9r 1  8D 16 02       sta $0216
+0000ACr 1  A9 80          lda #$80
+0000AEr 1  8D 17 02       sta $0217
+0000B1r 1               
+0000B1r 1                 ; ---- palette (rules 1 + 2) ----
+0000B1r 1                 ; $3F00 = universal backdrop = sky blue ($22).  BG palette 0 (attr table is
+0000B1r 1                 ; all-zero -> everything uses pal0): c1 white (text), c2 green (grass),
+0000B1r 1                 ; c3 dark brown (dirt).  NMI cycling is DISABLED so text stays white.
+0000B1r 1  A9 3F          lda #$3F
+0000B3r 1  8D 06 20       sta PPUADDR
+0000B6r 1  A9 00          lda #$00
+0000B8r 1  8D 06 20       sta PPUADDR
+0000BBr 1  A9 22          lda #$22          ; $3F00 sky-blue backdrop
+0000BDr 1  8D 07 20       sta PPUDATA
+0000C0r 1  A9 30          lda #$30          ; $3F01 white  (title / HUD text)
+0000C2r 1  8D 07 20       sta PPUDATA
+0000C5r 1  A9 1A          lda #$1A          ; $3F02 green  (grass)
+0000C7r 1  8D 07 20       sta PPUDATA
+0000CAr 1  A9 08          lda #$08          ; $3F03 dark brown (dirt)
+0000CCr 1  8D 07 20       sta PPUDATA
+0000CFr 1               
+0000CFr 1                 ; ---- sprite palettes (nesemu.py:694 / FCEUX ppu.cpp:1595: sprite pal
+0000CFr 1                 ;      base = $3F10 + (attr&3)*4, colors 1-3 at +1..+3) ----
+0000CFr 1                 ; pal0 (OAM attr bit0=0 -> Eve's HEAD): red / skin / white
+0000CFr 1  A9 3F          lda #$3F
+0000D1r 1  8D 06 20       sta PPUADDR
+0000D4r 1  A9 11          lda #$11
+0000D6r 1  8D 06 20       sta PPUADDR
+0000D9r 1  A9 16          lda #$16          ; $3F11 red    (hair, glowing eyes)
+0000DBr 1  8D 07 20       sta PPUDATA
+0000DEr 1  A9 36          lda #$36          ; $3F12 skin   (warm peach — $36=(255,190,178))
+0000E0r 1  8D 07 20       sta PPUDATA
+0000E3r 1  A9 30          lda #$30          ; $3F13 white  (highlight)
+0000E5r 1  8D 07 20       sta PPUDATA
+0000E8r 1                 ; pal1 (OAM attr bit0=1 -> Eve's TORSO/LEGS): blue / purple / green
+0000E8r 1  A9 3F          lda #$3F
+0000EAr 1  8D 06 20       sta PPUADDR
+0000EDr 1  A9 15          lda #$15
+0000EFr 1  8D 06 20       sta PPUADDR
+0000F2r 1  A9 11          lda #$11          ; $3F15 blue    (cheer skirt)
+0000F4r 1  8D 07 20       sta PPUDATA
+0000F7r 1  A9 13          lda #$13          ; $3F16 purple  (NCZ sports top)
+0000F9r 1  8D 07 20       sta PPUDATA
+0000FCr 1  A9 1A          lda #$1A          ; $3F17 green   (boots)
+0000FEr 1  8D 07 20       sta PPUDATA
+000101r 1               
+000101r 1                 ; ---- nametable @ $2000: clear all 30 rows x 32 cols (rule 4) ----
+000101r 1  A9 20          lda #$20
+000103r 1  8D 06 20       sta PPUADDR
+000106r 1  A9 00          lda #$00
+000108r 1  8D 06 20       sta PPUADDR
+00010Br 1  A2 00          ldx #$00
+00010Dr 1               _clear_row:
+00010Dr 1  A0 20          ldy #32
+00010Fr 1               _clear_col:
+00010Fr 1  A9 00          lda #TILE_BLANK
+000111r 1  8D 07 20       sta PPUDATA
+000114r 1  88             dey
+000115r 1  D0 F8          bne _clear_col
+000117r 1  E8             inx
+000118r 1  E0 1E          cpx #30
+00011Ar 1  D0 F1          bne _clear_row
+00011Cr 1               
+00011Cr 1                 ; ---- attribute table: exactly 64 zero writes (rule 6) ----
+00011Cr 1  A9 23          lda #$23
+00011Er 1  8D 06 20       sta PPUADDR
+000121r 1  A9 C0          lda #$C0
+000123r 1  8D 06 20       sta PPUADDR
+000126r 1  A2 40          ldx #64
+000128r 1               _attr_loop:
+000128r 1  A9 00          lda #$00
+00012Ar 1  8D 07 20       sta PPUDATA
+00012Dr 1  CA             dex
+00012Er 1  D0 F8          bne _attr_loop
+000130r 1               
+000130r 1                 ; ---- checker border ----
+000130r 1                 ; top row: $2000..$201F
+000130r 1  A9 20          lda #$20
+000132r 1  8D 06 20       sta PPUADDR
+000135r 1  A9 00          lda #$00
+000137r 1  8D 06 20       sta PPUADDR
+00013Ar 1  A2 20          ldx #32
+00013Cr 1               _border_top:
+00013Cr 1  A9 01          lda #TILE_CHECKER
+00013Er 1  8D 07 20       sta PPUDATA
+000141r 1  CA             dex
+000142r 1  D0 F8          bne _border_top
+000144r 1                 ; bottom row: row 29 -> $2000 + 29*32 = $23A0
+000144r 1  A9 23          lda #$23
+000146r 1  8D 06 20       sta PPUADDR
+000149r 1  A9 A0          lda #$A0
+00014Br 1  8D 06 20       sta PPUADDR
+00014Er 1  A2 20          ldx #32
+000150r 1               _border_bottom:
+000150r 1  A9 01          lda #TILE_CHECKER
+000152r 1  8D 07 20       sta PPUDATA
+000155r 1  CA             dex
+000156r 1  D0 F8          bne _border_bottom
+000158r 1                 ; left column: rows 1..28, addr = $2000 + r*32, step +32 per row
+000158r 1  A9 20          lda #$20
+00015Ar 1  85 rr          sta TMP2
+00015Cr 1  A9 20          lda #$20
+00015Er 1  85 rr          sta TMP
+000160r 1  A2 1C          ldx #28
+000162r 1               _border_left:
+000162r 1  A5 rr          lda TMP2
+000164r 1  8D 06 20       sta PPUADDR
+000167r 1  A5 rr          lda TMP
+000169r 1  8D 06 20       sta PPUADDR
+00016Cr 1  A9 01          lda #TILE_CHECKER
+00016Er 1  8D 07 20       sta PPUDATA
+000171r 1  18             clc
+000172r 1  A5 rr          lda TMP
+000174r 1  69 20          adc #32
+000176r 1  85 rr          sta TMP
+000178r 1  A5 rr          lda TMP2
+00017Ar 1  69 00          adc #0
+00017Cr 1  85 rr          sta TMP2
+00017Er 1  CA             dex
+00017Fr 1  D0 E1          bne _border_left
+000181r 1                 ; right column: rows 1..28, addr = $2000 + r*32 + 31
+000181r 1  A9 20          lda #$20
+000183r 1  85 rr          sta TMP2
+000185r 1  A9 3F          lda #$3F
+000187r 1  85 rr          sta TMP
+000189r 1  A2 1C          ldx #28
+00018Br 1               _border_right:
+00018Br 1  A5 rr          lda TMP2
+00018Dr 1  8D 06 20       sta PPUADDR
+000190r 1  A5 rr          lda TMP
+000192r 1  8D 06 20       sta PPUADDR
+000195r 1  A9 01          lda #TILE_CHECKER
+000197r 1  8D 07 20       sta PPUDATA
+00019Ar 1  18             clc
+00019Br 1  A5 rr          lda TMP
+00019Dr 1  69 20          adc #32
+00019Fr 1  85 rr          sta TMP
+0001A1r 1  A5 rr          lda TMP2
+0001A3r 1  69 00          adc #0
+0001A5r 1  85 rr          sta TMP2
+0001A7r 1  CA             dex
+0001A8r 1  D0 E1          bne _border_right
+0001AAr 1               
+0001AAr 1                 ; ---- TITLE screen (rule 10: clear + border + EVE/PRESS START on BOTH
+0001AAr 1                 ;      nametables), then boot into the TITLE state.  draw_title re-clears
+0001AAr 1                 ;      NT0/NT1 so the NT0-only border above is simply overwritten. ----
+0001AAr 1  20 rr rr       jsr draw_title
+0001ADr 1  20 rr rr       jsr _restore_scroll   ; rule 9: T -> $2000, scroll latches -> 0
+0001B0r 1  A9 00          lda #0
+0001B2r 1  85 rr          sta GAME_STATE
+0001B4r 1               
+0001B4r 1                 ; scroll + VRAM latch initial values (pattern 11: the NMI re-writes scroll
+0001B4r 1                 ; from SCROLL_X/Y every frame; these seed the latches for the pre-NMI period)
+0001B4r 1  A9 00          lda #$00
+0001B6r 1  85 rr          sta SCROLL_X
+0001B8r 1  85 rr          sta SCROLL_Y
+0001BAr 1  8D 05 20       sta PPUSCROLL
+0001BDr 1  8D 05 20       sta PPUSCROLL
+0001C0r 1               
+0001C0r 1                 ; patterns 12-14: gate open, input/timer state armed
+0001C0r 1  85 rr          sta GATE
+0001C2r 1  85 rr          sta PAD_STATE
+0001C4r 1  85 rr          sta PAD_EDGE
+0001C6r 1  85 rr          sta COLORIDX
+0001C8r 1  A9 20          lda #32
+0001CAr 1  85 rr          sta MTIMER
+0001CCr 1  85 rr          sta MRELOAD
+0001CEr 1               
+0001CEr 1  58             cli                  ; NMIs may fire now — the first one applies PPUMASK_M
+0001CFr 1               
+0001CFr 1               MAIN:
+0001CFr 1                 ; --- pattern 12: pacing handshake — let the next NMI run its body ---
+0001CFr 1  A9 00          lda #$00
+0001D1r 1  85 rr          sta GATE
+0001D3r 1  20 rr rr       jsr WaitVBlank              ; frame pacing: vblank start -> vblank end
+0001D6r 1                 ; === GAME DISPATCH (runs once per frame, after the NMI sampled input) ===
+0001D6r 1  A5 rr          lda GAME_STATE
+0001D8r 1  D0 06          bne _st_play
+0001DAr 1  20 rr rr       jsr _title_tick          ; state 0: title — wait for START
+0001DDr 1  4C rr rr       jmp MAIN
+0001E0r 1               _st_play:
+0001E0r 1  20 rr rr       jsr _play_tick           ; state 1: Eve runs / jumps on the ground
+0001E3r 1  4C rr rr       jmp MAIN
+0001E6r 1               
+0001E6r 1               ; ---- wait for start of vblank, then for its end ----
+0001E6r 1               WaitVBlank:
+0001E6r 1  AD 02 20       lda PPUSTATUS
+0001E9r 1  29 80          and #$80
+0001EBr 1  F0 F9          beq WaitVBlank
+0001EDr 1               _wait_end:
+0001EDr 1  AD 02 20       lda PPUSTATUS
+0001F0r 1  29 80          and #$80
+0001F2r 1  D0 F9          bne _wait_end
+0001F4r 1  60             rts
+0001F5r 1               
+0001F5r 1               ; ---- write PAL_CYCLE[Y] to BG palette 0 color 1 ($3F01) ----
+0001F5r 1               ; CRITICAL (header rule 9): the $2006 writes set the ENTIRE T register —
+0001F5r 1               ; including its scroll fields — so after any mid-frame $2006 write you MUST
+0001F5r 1               ; re-assert the scroll with two $2005 writes, or every later frame renders
+0001F5r 1               ; corrupted.  FCEUX catches this; nesemu does not model T and will not.
+0001F5r 1               SetPalCycle:
+0001F5r 1  A9 3F          lda #$3F
+0001F7r 1  8D 06 20       sta PPUADDR
+0001FAr 1  A9 01          lda #$01
+0001FCr 1  8D 06 20       sta PPUADDR
+0001FFr 1  B9 rr rr       lda PAL_CYCLE,y
+000202r 1  8D 07 20       sta PPUDATA
+000205r 1                 ; Restore a known good PPU state: point PPUADDR at the nametable base
+000205r 1                 ; FIRST, then zero the scroll latches.  A bare $2005 pair would leave T
+000205r 1                 ; pointing into the pattern table ($3F00 & $8C1F = $0C00) -> black screen.
+000205r 1  A9 20          lda #$20
+000207r 1  8D 06 20       sta PPUADDR
+00020Ar 1  A9 00          lda #$00
+00020Cr 1  8D 06 20       sta PPUADDR
+00020Fr 1  A9 00          lda #$00
+000211r 1  8D 05 20       sta PPUSCROLL
+000214r 1  8D 05 20       sta PPUSCROLL
+000217r 1  60             rts
+000218r 1               
+000218r 1               ; ---- NMI: the single writer of all PPU presentation state (pattern 11) ----
+000218r 1               ; Structure mirrors BombSweeper's NMI (re/RE-NOTES.md "Frame structure"):
+000218r 1               ; save regs -> pacing gate -> frame counter -> apply PPU state from ZP ->
+000218r 1               ; OAM DMA -> input sample -> timer fan-out -> restore regs.
+000218r 1               NMI:
+000218r 1  48             pha
+000219r 1  8A             txa
+00021Ar 1  48             pha
+00021Br 1  98             tya
+00021Cr 1  48             pha
+00021Dr 1                 ; --- pattern 12: pacing gate — skip the body if it already ran this loop ---
+00021Dr 1  A5 rr          lda GATE
+00021Fr 1  D0 30          bne _nmi_done
+000221r 1  E6 rr          inc GATE
+000223r 1  E6 rr          inc FRAME
+000225r 1                 ; --- pattern 11: apply PPU state from ZP (only the NMI writes these regs) ---
+000225r 1  A5 rr          lda PPUCTRL_M
+000227r 1  8D 00 20       sta PPUCTRL
+00022Ar 1  A5 rr          lda PPUMASK_M
+00022Cr 1  8D 01 20       sta PPUMASK
+00022Fr 1  AD 02 20       lda PPUSTATUS          ; read: clears VBlank flag + resets the T latch
+000232r 1  A5 rr          lda SCROLL_X
+000234r 1  8D 05 20       sta PPUSCROLL
+000237r 1  A5 rr          lda SCROLL_Y
+000239r 1  8D 05 20       sta PPUSCROLL
+00023Cr 1                 ; --- OAM: DMA the $0200 shadow every frame (single-writer OAM) ---
+00023Cr 1  A9 00          lda #$00
+00023Er 1  8D 03 20       sta OAMADDR
+000241r 1  A9 02          lda #$02
+000243r 1  8D 14 40       sta OAMDMA
+000246r 1                 ; --- pattern 13: sample the controller + compute just-pressed edges ---
+000246r 1  20 rr rr       jsr ReadPad
+000249r 1                 ; --- pattern 14: master timer fan-out ---
+000249r 1  C6 rr          dec MTIMER
+00024Br 1  D0 04          bne _nmi_done
+00024Dr 1  A5 rr          lda MRELOAD
+00024Fr 1  85 rr          sta MTIMER
+000251r 1                 ; palette cycling DISABLED — stable white text.  (SetPalCycle kept below for
+000251r 1                 ; later flash/cycle effects; just not called every reload.)
+000251r 1               _nmi_done:
+000251r 1  68             pla
+000252r 1  A8             tay
+000253r 1  68             pla
+000254r 1  AA             tax
+000255r 1  68             pla
+000256r 1  40             rti
+000257r 1               
+000257r 1               ; ---- pattern 13: read $4016 into PAD_STATE, compute PAD_EDGE ----
+000257r 1               ; Bit order after the 8 rotations: bit0=Right bit1=Left bit2=Down bit3=Up
+000257r 1               ; bit4=Start bit5=Select bit6=B bit7=A  (same as our shift-in read loop).
+000257r 1               ; Edge = (old EOR new) AND new  ->  bits pressed THIS frame only.
+000257r 1               ReadPad:
+000257r 1  A5 rr          lda PAD_STATE
+000259r 1  48             pha                    ; old state
+00025Ar 1  A0 01          ldy #$01
+00025Cr 1  8C 16 40       sty $4016              ; strobe high
+00025Fr 1  88             dey
+000260r 1  8C 16 40       sty $4016              ; strobe low
+000263r 1  A0 08          ldy #$08
+000265r 1               _rdp_loop:
+000265r 1  AD 16 40       lda $4016
+000268r 1  4A             lsr a                  ; carry = button bit
+000269r 1  26 rr          rol PAD_STATE          ; rotate into the state byte (shifts left)
+00026Br 1  88             dey
+00026Cr 1  D0 F7          bne _rdp_loop
+00026Er 1  68             pla
+00026Fr 1  45 rr          eor PAD_STATE          ; bits that changed
+000271r 1  25 rr          and PAD_STATE          ; ... and are now held = just pressed
+000273r 1  85 rr          sta PAD_EDGE
+000275r 1  60             rts
+000276r 1               
+000276r 1               ; ============================================================================
+000276r 1               ; EVE game subroutines
+000276r 1               ; ============================================================================
+000276r 1               
+000276r 1               ; ---- rule 9: after $2006 writes, restore a known-good PPU state ----
+000276r 1               _restore_scroll:
+000276r 1  A9 20          lda #$20
+000278r 1  8D 06 20       sta PPUADDR
+00027Br 1  A9 00          lda #$00
+00027Dr 1  8D 06 20       sta PPUADDR
+000280r 1  A9 00          lda #$00
+000282r 1  8D 05 20       sta PPUSCROLL
+000285r 1  8D 05 20       sta PPUSCROLL
+000288r 1  60             rts
+000289r 1               
+000289r 1               ; ---- clear 30 rows x 32 cols blank at the current PPUADDR (rule 4) ----
+000289r 1               _clear_nt:
+000289r 1  A2 00          ldx #$00
+00028Br 1               _cn_row:
+00028Br 1  A0 20          ldy #32
+00028Dr 1               _cn_col:
+00028Dr 1  A9 00          lda #TILE_BLANK
+00028Fr 1  8D 07 20       sta PPUDATA
+000292r 1  88             dey
+000293r 1  D0 F8          bne _cn_col
+000295r 1  E8             inx
+000296r 1  E0 1E          cpx #30
+000298r 1  D0 F1          bne _cn_row
+00029Ar 1  60             rts
+00029Br 1               
+00029Br 1               ; ---- clear 64 attribute bytes at the current PPUADDR (rule 6) ----
+00029Br 1               _clear_attrs:
+00029Br 1  A2 40          ldx #64
+00029Dr 1               _ca_loop:
+00029Dr 1  A9 00          lda #$00
+00029Fr 1  8D 07 20       sta PPUDATA
+0002A2r 1  CA             dex
+0002A3r 1  D0 F8          bne _ca_loop
+0002A5r 1  60             rts
+0002A6r 1               
+0002A6r 1               ; ---- checker border on the nametable whose base HI byte is in A ----
+0002A6r 1               ; (NT0=$20, NT1=$24; lo byte always $00).  Clobbers A,X,TMP,TMP2 (Y safe).
+0002A6r 1               _border:
+0002A6r 1  48             pha                   ; save base hi for the right column
+0002A7r 1  85 rr          sta TMP2
+0002A9r 1                 ; top row: TMP2:00, 32 tiles
+0002A9r 1  A5 rr          lda TMP2
+0002ABr 1  8D 06 20       sta PPUADDR
+0002AEr 1  A9 00          lda #$00
+0002B0r 1  8D 06 20       sta PPUADDR
+0002B3r 1  A2 20          ldx #32
+0002B5r 1               _b_top:
+0002B5r 1  A9 01          lda #TILE_CHECKER
+0002B7r 1  8D 07 20       sta PPUDATA
+0002BAr 1  CA             dex
+0002BBr 1  D0 F8          bne _b_top
+0002BDr 1                 ; bottom row: (TMP2+3):A0, 32 tiles
+0002BDr 1  A5 rr          lda TMP2
+0002BFr 1  18             clc
+0002C0r 1  69 03          adc #3
+0002C2r 1  8D 06 20       sta PPUADDR
+0002C5r 1  A9 A0          lda #$A0
+0002C7r 1  8D 06 20       sta PPUADDR
+0002CAr 1  A2 20          ldx #32
+0002CCr 1               _b_bot:
+0002CCr 1  A9 01          lda #TILE_CHECKER
+0002CEr 1  8D 07 20       sta PPUDATA
+0002D1r 1  CA             dex
+0002D2r 1  D0 F8          bne _b_bot
+0002D4r 1                 ; left column: rows 1..28, addr TMP2:20 then +=32/row
+0002D4r 1  A9 20          lda #$20
+0002D6r 1  85 rr          sta TMP
+0002D8r 1  A2 1C          ldx #28
+0002DAr 1               _b_left:
+0002DAr 1  A5 rr          lda TMP2
+0002DCr 1  8D 06 20       sta PPUADDR
+0002DFr 1  A5 rr          lda TMP
+0002E1r 1  8D 06 20       sta PPUADDR
+0002E4r 1  A9 01          lda #TILE_CHECKER
+0002E6r 1  8D 07 20       sta PPUDATA
+0002E9r 1  18             clc
+0002EAr 1  A5 rr          lda TMP
+0002ECr 1  69 20          adc #32
+0002EEr 1  85 rr          sta TMP
+0002F0r 1  A5 rr          lda TMP2
+0002F2r 1  69 00          adc #0
+0002F4r 1  85 rr          sta TMP2
+0002F6r 1  CA             dex
+0002F7r 1  D0 E1          bne _b_left
+0002F9r 1                 ; right column: restore base hi, TMP=$3F
+0002F9r 1  68             pla
+0002FAr 1  85 rr          sta TMP2
+0002FCr 1  A9 3F          lda #$3F
+0002FEr 1  85 rr          sta TMP
+000300r 1  A2 1C          ldx #28
+000302r 1               _b_right:
+000302r 1  A5 rr          lda TMP2
+000304r 1  8D 06 20       sta PPUADDR
+000307r 1  A5 rr          lda TMP
+000309r 1  8D 06 20       sta PPUADDR
+00030Cr 1  A9 01          lda #TILE_CHECKER
+00030Er 1  8D 07 20       sta PPUDATA
+000311r 1  18             clc
+000312r 1  A5 rr          lda TMP
+000314r 1  69 20          adc #32
+000316r 1  85 rr          sta TMP
+000318r 1  A5 rr          lda TMP2
+00031Ar 1  69 00          adc #0
+00031Cr 1  85 rr          sta TMP2
+00031Er 1  CA             dex
+00031Fr 1  D0 E1          bne _b_right
+000321r 1  60             rts
+000322r 1               
+000322r 1               ; ---- TITLE: EVE + PRESS START + border on BOTH nametables (rule 10) ----
+000322r 1               draw_title:
+000322r 1                 ; NT0
+000322r 1  A9 20          lda #$20
+000324r 1  8D 06 20       sta PPUADDR
+000327r 1  A9 00          lda #$00
+000329r 1  8D 06 20       sta PPUADDR
+00032Cr 1  20 rr rr       jsr _clear_nt
+00032Fr 1  A9 23          lda #$23
+000331r 1  8D 06 20       sta PPUADDR
+000334r 1  A9 C0          lda #$C0
+000336r 1  8D 06 20       sta PPUADDR
+000339r 1  20 rr rr       jsr _clear_attrs
+00033Cr 1  A9 20          lda #$20
+00033Er 1  20 rr rr       jsr _border
+000341r 1  A9 20          lda #$20              ; "EVE" row6 col13 = $20CD
+000343r 1  8D 06 20       sta PPUADDR
+000346r 1  A9 CD          lda #$CD
+000348r 1  8D 06 20       sta PPUADDR
+00034Br 1  A0 00          ldy #$00
+00034Dr 1               _dt_eve:
+00034Dr 1  B9 rr rr       lda TXT_EVE,y
+000350r 1  8D 07 20       sta PPUDATA
+000353r 1  C8             iny
+000354r 1  C0 05          cpy #5
+000356r 1  D0 F5          bne _dt_eve
+000358r 1  A9 22          lda #$22              ; "PRESS START" row20 col10 = $228A
+00035Ar 1  8D 06 20       sta PPUADDR
+00035Dr 1  A9 8A          lda #$8A
+00035Fr 1  8D 06 20       sta PPUADDR
+000362r 1  A0 00          ldy #$00
+000364r 1               _dt_start:
+000364r 1  B9 rr rr       lda TXT_START,y
+000367r 1  8D 07 20       sta PPUDATA
+00036Ar 1  C8             iny
+00036Br 1  C0 0B          cpy #11
+00036Dr 1  D0 F5          bne _dt_start
+00036Fr 1                 ; NT1 (rule 10 — FCEUX shows NT1)
+00036Fr 1  A9 24          lda #$24
+000371r 1  8D 06 20       sta PPUADDR
+000374r 1  A9 00          lda #$00
+000376r 1  8D 06 20       sta PPUADDR
+000379r 1  20 rr rr       jsr _clear_nt
+00037Cr 1  A9 27          lda #$27
+00037Er 1  8D 06 20       sta PPUADDR
+000381r 1  A9 C0          lda #$C0
+000383r 1  8D 06 20       sta PPUADDR
+000386r 1  20 rr rr       jsr _clear_attrs
+000389r 1  A9 24          lda #$24
+00038Br 1  20 rr rr       jsr _border
+00038Er 1  A9 24          lda #$24              ; EVE  = $24CD
+000390r 1  8D 06 20       sta PPUADDR
+000393r 1  A9 CD          lda #$CD
+000395r 1  8D 06 20       sta PPUADDR
+000398r 1  A0 00          ldy #$00
+00039Ar 1               _dt1_eve:
+00039Ar 1  B9 rr rr       lda TXT_EVE,y
+00039Dr 1  8D 07 20       sta PPUDATA
+0003A0r 1  C8             iny
+0003A1r 1  C0 05          cpy #5
+0003A3r 1  D0 F5          bne _dt1_eve
+0003A5r 1  A9 26          lda #$26              ; PRESS START = $268A
+0003A7r 1  8D 06 20       sta PPUADDR
+0003AAr 1  A9 8A          lda #$8A
+0003ACr 1  8D 06 20       sta PPUADDR
+0003AFr 1  A0 00          ldy #$00
+0003B1r 1               _dt1_start:
+0003B1r 1  B9 rr rr       lda TXT_START,y
+0003B4r 1  8D 07 20       sta PPUDATA
+0003B7r 1  C8             iny
+0003B8r 1  C0 0B          cpy #11
+0003BAr 1  D0 F5          bne _dt1_start
+0003BCr 1  60             rts
+0003BDr 1               
+0003BDr 1               ; ---- PLAY: sky (backdrop) + ground rows 27-28 on BOTH nametables ----
+0003BDr 1               draw_play:
+0003BDr 1  A9 20          lda #$20
+0003BFr 1  8D 06 20       sta PPUADDR
+0003C2r 1  A9 00          lda #$00
+0003C4r 1  8D 06 20       sta PPUADDR
+0003C7r 1  20 rr rr       jsr _clear_nt
+0003CAr 1  A9 23          lda #$23
+0003CCr 1  8D 06 20       sta PPUADDR
+0003CFr 1  A9 C0          lda #$C0
+0003D1r 1  8D 06 20       sta PPUADDR
+0003D4r 1  20 rr rr       jsr _clear_attrs
+0003D7r 1  A9 23          lda #$23              ; NT0 ground rows 27-28 = $2360, 64 tiles
+0003D9r 1  8D 06 20       sta PPUADDR
+0003DCr 1  A9 60          lda #$60
+0003DEr 1  8D 06 20       sta PPUADDR
+0003E1r 1  A2 40          ldx #64
+0003E3r 1               _gp0:
+0003E3r 1  A9 0F          lda #T_GROUND
+0003E5r 1  8D 07 20       sta PPUDATA
+0003E8r 1  CA             dex
+0003E9r 1  D0 F8          bne _gp0
+0003EBr 1  A9 24          lda #$24
+0003EDr 1  8D 06 20       sta PPUADDR
+0003F0r 1  A9 00          lda #$00
+0003F2r 1  8D 06 20       sta PPUADDR
+0003F5r 1  20 rr rr       jsr _clear_nt
+0003F8r 1  A9 27          lda #$27
+0003FAr 1  8D 06 20       sta PPUADDR
+0003FDr 1  A9 C0          lda #$C0
+0003FFr 1  8D 06 20       sta PPUADDR
+000402r 1  20 rr rr       jsr _clear_attrs
+000405r 1  A9 27          lda #$27              ; NT1 ground = $2760
+000407r 1  8D 06 20       sta PPUADDR
+00040Ar 1  A9 60          lda #$60
+00040Cr 1  8D 06 20       sta PPUADDR
+00040Fr 1  A2 40          ldx #64
+000411r 1               _gp1:
+000411r 1  A9 0F          lda #T_GROUND
+000413r 1  8D 07 20       sta PPUDATA
+000416r 1  CA             dex
+000417r 1  D0 F8          bne _gp1
+000419r 1  60             rts
+00041Ar 1               
+00041Ar 1               ; ---- TITLE state: START -> safe transition to PLAY ----
+00041Ar 1               _title_tick:
+00041Ar 1  A5 rr          lda PAD_EDGE
+00041Cr 1  29 10          and #BTN_START
+00041Er 1  F0 2B          beq _tt_done
+000420r 1  A9 00          lda #$00
+000422r 1  85 rr          sta PPUMASK_M         ; NMI keeps rendering OFF ...
+000424r 1  8D 01 20       sta PPUMASK           ; ... and so does this (rule 8)
+000427r 1  20 rr rr       jsr draw_play
+00042Ar 1  20 rr rr       jsr _restore_scroll   ; rule 9
+00042Dr 1  A9 1A          lda #%00011010
+00042Fr 1  85 rr          sta PPUMASK_M
+000431r 1  8D 01 20       sta PPUMASK           ; rendering ON
+000434r 1  A9 01          lda #1
+000436r 1  85 rr          sta GAME_STATE
+000438r 1  A9 78          lda #120
+00043Ar 1  85 rr          sta P_X
+00043Cr 1  A9 C0          lda #GROUND_Y
+00043Er 1  85 rr          sta P_Y
+000440r 1  A9 00          lda #0
+000442r 1  85 rr          sta P_VY
+000444r 1  A9 01          lda #1
+000446r 1  85 rr          sta P_GR
+000448r 1  20 rr rr       jsr _commit_eve
+00044Br 1               _tt_done:
+00044Br 1  60             rts
+00044Cr 1               
+00044Cr 1               ; ---- PLAY state: Eve runs / jumps on flat ground ----
+00044Cr 1               _play_tick:
+00044Cr 1  A5 rr          lda PAD_STATE
+00044Er 1  29 01          and #BTN_R
+000450r 1  F0 10          beq _pt_left
+000452r 1  18             clc
+000453r 1  A5 rr          lda P_X
+000455r 1  69 02          adc #P_SPEED
+000457r 1  C9 F0          cmp #240
+000459r 1  90 02          bcc _pt_rx
+00045Br 1  A9 F0          lda #240
+00045Dr 1               _pt_rx:
+00045Dr 1  85 rr          sta P_X
+00045Fr 1  4C rr rr       jmp _pt_vert
+000462r 1               _pt_left:
+000462r 1  A5 rr          lda PAD_STATE
+000464r 1  29 02          and #BTN_L
+000466r 1  F0 0B          beq _pt_vert
+000468r 1  38             sec
+000469r 1  A5 rr          lda P_X
+00046Br 1  E9 02          sbc #P_SPEED
+00046Dr 1  B0 02          bcs _pt_lx
+00046Fr 1  A9 00          lda #0
+000471r 1               _pt_lx:
+000471r 1  85 rr          sta P_X
+000473r 1               _pt_vert:
+000473r 1  A5 rr          lda P_GR              ; jump: A while grounded
+000475r 1  F0 0E          beq _pt_grav
+000477r 1  A5 rr          lda PAD_STATE
+000479r 1  29 80          and #BTN_A
+00047Br 1  F0 08          beq _pt_grav
+00047Dr 1  A9 F8          lda #$F8              ; VY = -8
+00047Fr 1  85 rr          sta P_VY
+000481r 1  A9 00          lda #0
+000483r 1  85 rr          sta P_GR
+000485r 1               _pt_grav:
+000485r 1  A5 rr          lda P_GR
+000487r 1  D0 21          bne _pt_commit
+000489r 1  18             clc
+00048Ar 1  A5 rr          lda P_Y
+00048Cr 1  65 rr          adc P_VY              ; move by velocity ...
+00048Er 1  85 rr          sta P_Y
+000490r 1  18             clc
+000491r 1  A5 rr          lda P_VY
+000493r 1  69 01          adc #1                ; ... then gravity +1 (apex 36px)
+000495r 1  85 rr          sta P_VY
+000497r 1  38             sec
+000498r 1  A5 rr          lda P_Y
+00049Ar 1  E9 C0          sbc #GROUND_Y
+00049Cr 1  90 0C          bcc _pt_commit        ; still above ground
+00049Er 1  A9 C0          lda #GROUND_Y         ; landed
+0004A0r 1  85 rr          sta P_Y
+0004A2r 1  A9 00          lda #0
+0004A4r 1  85 rr          sta P_VY
+0004A6r 1  A9 01          lda #1
+0004A8r 1  85 rr          sta P_GR
+0004AAr 1               _pt_commit:
+0004AAr 1  20 rr rr       jsr _commit_eve
+0004ADr 1  60             rts
+0004AEr 1               
+0004AEr 1               ; ---- write Eve's 6 OAM slots (shadow $0200+) from P_X/P_Y ----
+0004AEr 1               ; slots: head L/R (tile 2,3 attr0), torso L/R (4,5 attr1), legs L/R (6,7 attr1)
+0004AEr 1               _commit_eve:
+0004AEr 1  A5 rr          lda P_Y
+0004B0r 1  8D 00 02       sta $0200
+0004B3r 1  A9 02          lda #2
+0004B5r 1  8D 01 02       sta $0201
+0004B8r 1  A9 00          lda #$00
+0004BAr 1  8D 02 02       sta $0202
+0004BDr 1  A5 rr          lda P_X
+0004BFr 1  8D 03 02       sta $0203
+0004C2r 1  A5 rr          lda P_Y
+0004C4r 1  8D 04 02       sta $0204
+0004C7r 1  A9 03          lda #3
+0004C9r 1  8D 05 02       sta $0205
+0004CCr 1  A9 00          lda #$00
+0004CEr 1  8D 06 02       sta $0206
+0004D1r 1  A5 rr          lda P_X
+0004D3r 1  18             clc
+0004D4r 1  69 08          adc #8
+0004D6r 1  8D 07 02       sta $0207
+0004D9r 1  A5 rr          lda P_Y
+0004DBr 1  18             clc
+0004DCr 1  69 08          adc #8
+0004DEr 1  8D 08 02       sta $0208
+0004E1r 1  A9 04          lda #4
+0004E3r 1  8D 09 02       sta $0209
+0004E6r 1  A9 01          lda #$01
+0004E8r 1  8D 0A 02       sta $020A
+0004EBr 1  A5 rr          lda P_X
+0004EDr 1  8D 0B 02       sta $020B
+0004F0r 1  A5 rr          lda P_Y
+0004F2r 1  18             clc
+0004F3r 1  69 08          adc #8
+0004F5r 1  8D 0C 02       sta $020C
+0004F8r 1  A9 05          lda #5
+0004FAr 1  8D 0D 02       sta $020D
+0004FDr 1  A9 01          lda #$01
+0004FFr 1  8D 0E 02       sta $020E
+000502r 1  A5 rr          lda P_X
+000504r 1  18             clc
+000505r 1  69 08          adc #8
+000507r 1  8D 0F 02       sta $020F
+00050Ar 1  A5 rr          lda P_Y
+00050Cr 1  18             clc
+00050Dr 1  69 10          adc #16
+00050Fr 1  8D 10 02       sta $0210
+000512r 1  A9 06          lda #6
+000514r 1  8D 11 02       sta $0211
+000517r 1  A9 01          lda #$01
+000519r 1  8D 12 02       sta $0212
+00051Cr 1  A5 rr          lda P_X
+00051Er 1  8D 13 02       sta $0213
+000521r 1  A5 rr          lda P_Y
+000523r 1  18             clc
+000524r 1  69 10          adc #16
+000526r 1  8D 14 02       sta $0214
+000529r 1  A9 07          lda #7
+00052Br 1  8D 15 02       sta $0215
+00052Er 1  A9 01          lda #$01
+000530r 1  8D 16 02       sta $0216
+000533r 1  A5 rr          lda P_X
+000535r 1  18             clc
+000536r 1  69 08          adc #8
+000538r 1  8D 17 02       sta $0217
+00053Br 1  60             rts
+00053Cr 1               
+00053Cr 1               IRQ:
+00053Cr 1  40             rti
+00053Dr 1               
+00053Dr 1               ; ============================================================================
+00053Dr 1               ; Data (lives in PRG ROM)
+00053Dr 1               ; ============================================================================
+00053Dr 1               .segment "RODATA"
+000000r 1               
+000000r 1               ; 16 master-palette INDICES for the border color cycle (rule 2):
+000000r 1               ; red -> orange -> yellow -> green -> teal -> blue -> purple -> pink.
+000000r 1               ; Verified against FCEUX's default NTSC palette (palettes.h "pal palette[512]").
+000000r 1  06 16 17 27  PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
+000004r 1  18 0A 1A 1C  
+000008r 1  11 21 22 13  
+000010r 1               
+000010r 1               ; title text (tile indices; T_ constants resolved by the assembler)
+000010r 1  08 00 09 00  TXT_EVE:   .byte T_E,TILE_BLANK,T_V,TILE_BLANK,T_E                  ; "EVE" (spaced)
+000014r 1  08           
+000015r 1  0A 0B 08 0C  TXT_START: .byte T_P,T_R,T_E,T_S,T_S,TILE_BLANK,T_S,T_T,T_A,T_R,T_T ; "PRESS START"
+000019r 1  0C 00 0C 0D  
+00001Dr 1  0E 0B 0D     
+000020r 1               
+000020r 1               ; ============================================================================
+000020r 1               ; CHR ROM (8 KiB): 2bpp planar tiles (rule 5).  Tiles 0..1 emitted; the rest
+000020r 1               ; of the CHR area is zero-filled by the linker (blank/black tiles).
+000020r 1               ; ============================================================================
+000020r 1               .segment "CHRDATA"
+000000r 1               
+000000r 1               ; tile 0: blank
+000000r 1  00 00 00 00    .byte $00,$00, $00,$00, $00,$00, $00,$00
+000004r 1  00 00 00 00  
+000008r 1  00 00 00 00    .byte $00,$00, $00,$00, $00,$00, $00,$00
+00000Cr 1  00 00 00 00  
+000010r 1               
+000010r 1               ; tile 1: checkerboard (8+8: bytes 0-7 = plane0 rows AA,55,AA,55,AA,55,AA,55;
+000010r 1               ;      bytes 8-15 = plane1 rows 55,AA,55,AA,55,AA,55,AA -> colors 1+2)
+000010r 1  AA 55 AA 55    .byte $AA,$55, $AA,$55, $AA,$55, $AA,$55
+000014r 1  AA 55 AA 55  
+000018r 1  55 AA 55 AA    .byte $55,$AA, $55,$AA, $55,$AA, $55,$AA
+00001Cr 1  55 AA 55 AA  
+000020r 1               
+000020r 1               ; ---- tiles 2-7: EVE idle sprite (16x24 = 6 tiles), generated by tools/eve_art.py ----
+000020r 1               ; head row (attr0 -> sprite pal0 $3F11-13 = red/skin/white); body rows (attr1 -> pal1 $3F15-17)
+000020r 1               ; tile 2: head row0 col0
+000020r 1  0F 1F 3F 70    .byte $0F,$1F,$3F,$70,$60,$62,$60,$20
+000024r 1  60 62 60 20  
+000028r 1  00 00 00 07    .byte $00,$00,$00,$07,$0F,$0D,$0F,$03
+00002Cr 1  0F 0D 0F 03  
+000030r 1               ; tile 3: head row0 col1
+000030r 1  F0 F8 FC 0E    .byte $F0,$F8,$FC,$0E,$06,$46,$06,$04
+000034r 1  06 46 06 04  
+000038r 1  00 00 00 E0    .byte $00,$00,$00,$E0,$F0,$B0,$F0,$C0
+00003Cr 1  F0 B0 F0 C0  
+000040r 1               ; tile 4: torso row1 col0
+000040r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$1F,$3F,$3F
+000044r 1  00 1F 3F 3F  
+000048r 1  0F 1F 1F 1F    .byte $0F,$1F,$1F,$1F,$0F,$00,$00,$00
+00004Cr 1  0F 00 00 00  
+000050r 1               ; tile 5: torso row1 col1
+000050r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$F8,$FC,$FC
+000054r 1  00 F8 FC FC  
+000058r 1  F0 F8 F8 F8    .byte $F0,$F8,$F8,$F8,$F0,$00,$00,$00
+00005Cr 1  F0 00 00 00  
+000060r 1               ; tile 6: legs row2 col0
+000060r 1  3F 18 18 18    .byte $3F,$18,$18,$18,$18,$3C,$3C,$00
+000064r 1  18 3C 3C 00  
+000068r 1  00 18 18 18    .byte $00,$18,$18,$18,$18,$3C,$3C,$00
+00006Cr 1  18 3C 3C 00  
+000070r 1               ; tile 7: legs row2 col1
+000070r 1  FC 18 18 18    .byte $FC,$18,$18,$18,$18,$3C,$3C,$00
+000074r 1  18 3C 3C 00  
+000078r 1  00 18 18 18    .byte $00,$18,$18,$18,$18,$3C,$3C,$00
+00007Cr 1  18 3C 3C 00  
+000080r 1               
+000080r 1               ; ---- tiles 8-14: font glyphs (7x7 plane0 -> color index 1 = white), platformer verbatim ----
+000080r 1               ; tile 8: E
+000080r 1  7F 40 40 7E    .byte $7F,$40,$40,$7E,$40,$40,$7F,$00
+000084r 1  40 40 7F 00  
+000088r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$00,$00,$00
+00008Cr 1  00 00 00 00  
+000090r 1               ; tile 9: V
+000090r 1  41 41 41 41    .byte $41,$41,$41,$41,$22,$14,$08,$00
+000094r 1  22 14 08 00  
+000098r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$00,$00,$00
+00009Cr 1  00 00 00 00  
+0000A0r 1               ; tile 10: P
+0000A0r 1  7C 42 42 7C    .byte $7C,$42,$42,$7C,$40,$40,$40,$00
+0000A4r 1  40 40 40 00  
+0000A8r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$00,$00,$00
+0000ACr 1  00 00 00 00  
+0000B0r 1               ; tile 11: R
+0000B0r 1  7C 42 42 7C    .byte $7C,$42,$42,$7C,$48,$44,$42,$00
+0000B4r 1  48 44 42 00  
+0000B8r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$00,$00,$00
+0000BCr 1  00 00 00 00  
+0000C0r 1               ; tile 12: S
+0000C0r 1  3F 60 60 3E    .byte $3F,$60,$60,$3E,$03,$03,$7E,$00
+0000C4r 1  03 03 7E 00  
+0000C8r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$00,$00,$00
+0000CCr 1  00 00 00 00  
+0000D0r 1               ; tile 13: T
+0000D0r 1  7E 08 08 08    .byte $7E,$08,$08,$08,$08,$08,$08,$00
+0000D4r 1  08 08 08 00  
+0000D8r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$00,$00,$00
+0000DCr 1  00 00 00 00  
+0000E0r 1               ; tile 14: A
+0000E0r 1  3E 41 41 7F    .byte $3E,$41,$41,$7F,$41,$41,$41,$00
+0000E4r 1  41 41 41 00  
+0000E8r 1  00 00 00 00    .byte $00,$00,$00,$00,$00,$00,$00,$00
+0000ECr 1  00 00 00 00  
+0000F0r 1               
+0000F0r 1               ; tile 15: ground — grass top (cid2 green, rows 0-1) over dirt (cid3, rows 2-7)
+0000F0r 1  00 00 FF FF    .byte $00,$00,$FF,$FF,$FF,$FF,$FF,$FF
+0000F4r 1  FF FF FF FF  
+0000F8r 1  FF FF FF FF    .byte $FF,$FF,$FF,$FF,$FF,$FF,$FF,$FF
+0000FCr 1  FF FF FF FF  
+000100r 1               
+000100r 1               ; ============================================================================
+000100r 1               ; EXTENDING THIS TEMPLATE
+000100r 1               ;   * New tile:      append 16 planar bytes to CHRDATA; reference its index
+000100r 1               ;                    in the nametable code above.
+000100r 1               ;   * Text:          define 7x7 font tiles (plane0 only -> color index 1) and
+000100r 1               ;                    write their indices to nametable rows (see title.nes.asm
+000100r 1               ;                    tiles 4..10 + TEXT_TILES for a working example).
+000100r 1               ;   * Sprites:       fill $0200-$02FF (y, tile, attributes, x), DMA to $4014.
+000100r 1               ;                    PPUCTRL bit4=0 puts sprite patterns in the same $0000
+000100r 1               ;                    CHR base as BG tiles.
+000100r 1               ;   * Input:         already sampled for you — read PAD_STATE (held) /
+000100r 1               ;                    PAD_EDGE (just pressed) in the main loop (pattern 13).
+000100r 1               ;                    $4017 = player 2 (same ReadPad shape).
+000100r 1               ;   * Sound:         APU registers $4000-$4013.
+000100r 1               ;   * Scrolling:     write SCROLL_X/SCROLL_Y — the NMI applies them every
+000100r 1               ;                    frame (pattern 11).  Fill BOTH nametables (rule 10).
+000100r 1               ;   * Screen modes:  write PPUMASK_M/PPUCTRL_M — the NMI applies them
+000100r 1               ;                    (pattern 11).  For screen changes, do the nametable
+000100r 1               ;                    swap with rendering off, then flip PPUMASK_M.
+000100r 1               ;   * States:        outgrown an if/else?  Copy BombSweeper's table-driven
+000100r 1               ;                    dispatcher (2-byte handler table + stack trampoline) —
+000100r 1               ;                    re/RE-NOTES.md "State dispatch" (pattern 15).
+000100r 1               ; ============================================================================
+000100r 1               

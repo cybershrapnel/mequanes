@@ -1,0 +1,20 @@
+i=1 pc=$0000 frame=0 stat2002=00 pal01=00
+i=2 pc=$809A frame=0 stat2002=00 pal01=00
+i=3 pc=$809A frame=0 stat2002=00 pal01=00
+i=4 pc=$809A frame=0 stat2002=00 pal01=00
+i=5 pc=$80A9 frame=0 stat2002=1E pal01=00
+i=6 pc=$8097 frame=1 stat2002=3E pal01=00
+i=7 pc=$80A9 frame=2 stat2002=3E pal01=00
+i=8 pc=$80A9 frame=3 stat2002=3E pal01=00
+i=10 pc=$80A9 frame=5 stat2002=3E pal01=00
+i=20 pc=$80A9 frame=15 stat2002=3E pal01=00
+i=30 pc=$8097 frame=25 stat2002=3E pal01=00
+i=40 pc=$8097 frame=35 stat2002=3E pal01=00
+i=50 pc=$80A9 frame=45 stat2002=3E pal01=00
+i=60 pc=$80A9 frame=55 stat2002=3E pal01=00
+i=70 pc=$8097 frame=65 stat2002=3E pal01=00
+i=80 pc=$8097 frame=75 stat2002=3E pal01=00
+i=90 pc=$80A9 frame=85 stat2002=3E pal01=00
+i=100 pc=$80A9 frame=95 stat2002=3E pal01=00
+FINAL pc=$80A9 a=1E x=1E y=20 s=FA p=25 frame=95
+probe10: done

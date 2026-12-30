@@ -1,0 +1,5 @@
+loaded, rom starting
+180 frames advanced
+dumped fb_bs_f180.raw
+dumped fb_bs_f270.raw
+DONE BS BOOT

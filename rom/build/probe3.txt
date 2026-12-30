@@ -1,0 +1,6 @@
+before: 1 colors (117,117,117)
+via $2007 @ $3F00: 00 00 00 00 00 00
+after : 1 colors (117,117,117)
+via $2007 @ $3F00 again: 00 00 00 00 00 00
+state: ppuctrl=$80 ppumask=$1E frame=117
+probe3: done

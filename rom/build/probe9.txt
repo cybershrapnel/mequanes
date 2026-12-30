@@ -1,0 +1,18 @@
+i=1 frame=0 ppuctrl=00 ppumask=00 pal:00 00 00 nt1:00 00 00
+CHANGED frame=0 pal $3F01-03: 00 00 00 (was FFFFFFFF FFFFFFFF FFFFFFFF)
+CHANGED frame=0 NT1 $013F-41: 00 00 00
+i=2 frame=0 ppuctrl=00 ppumask=00 pal:00 00 00 nt1:00 00 00
+i=3 frame=0 ppuctrl=00 ppumask=00 pal:00 00 00 nt1:00 00 00
+i=4 frame=0 ppuctrl=00 ppumask=00 pal:00 00 00 nt1:00 00 00
+i=5 frame=0 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=15 frame=10 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=25 frame=20 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=35 frame=30 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=45 frame=40 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=55 frame=50 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=65 frame=60 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=75 frame=70 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=85 frame=80 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+i=95 frame=90 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+FINAL frame=95 ppuctrl=80 ppumask=1E pal:00 00 00 nt1:00 00 00
+probe9: done

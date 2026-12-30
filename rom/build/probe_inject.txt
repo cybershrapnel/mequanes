@@ -1,0 +1,5 @@
+idle:         x,y = 120,120
+after RIGHT:  x,y = 150,120
+after LEFT:   x,y = 120,120
+after UP:     x,y = 120,90
+after DOWN:   x,y = 120,120

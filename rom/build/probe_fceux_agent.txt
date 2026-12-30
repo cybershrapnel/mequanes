@@ -1,0 +1,8 @@
+HUB GS=2 (expect 2)
+SCROLL GS=5 (expect 5)
+f50 GS=5 px=104 hp=3
+f100 GS=5 px=170 hp=3
+f150 GS=5 px=240 hp=3
+LEFT STAGE f175 GS=2 TRG_GOT=1
+RESULT cleared_stage=true hp=3 TRG_GOT=1
+done

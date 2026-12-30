@@ -1,0 +1,5 @@
+[boot->play f=26] state=1 got=true
+[win f=1007] state=3 (expect 3=WIN, got: true) score=15 lives=3
+dumped fb_win15.raw
+[win->title f=1079] state=0 got=true
+DONE: WIN PATH VERIFIED

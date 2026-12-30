@@ -1,0 +1,4 @@
+kills=4 cycles=16 ORB_ST=1
+dumped fb_eve_madness.raw
+ORB_ST=0 MADNESS_T=150 P_X=48 P_Y=192 E_DEFEATS=4 EVE_HP=3
+done

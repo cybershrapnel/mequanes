@@ -1,0 +1,12 @@
+state: frame=115 ppuctrl=$80 ppumask=$1E
+pal $3F00-$3F03: $80 $1E $3E $00
+pal $3F04-$3F07: $00 $00 $00 $00
+pal $3F08-$3F0B: $80 $1E $3E $00
+pal $3F0C-$3F0F: $00 $00 $00 $00
+pal $3F10-$3F13: $80 $1E $3E $00
+pal $3F14-$3F17: $00 $00 $00 $00
+pal $3F18-$3F1B: $80 $1E $3E $00
+pal $3F1C-$3F1F: $00 $00 $00 $00
+backdrop $3F00=$80 | cycle $3F01=$1E $3F02=$3E $3F03=$00
+row for this frame: (frame>>5)&15 = 3
+probe2: done

@@ -1,0 +1,5 @@
+baseline (ROM state): 1 colors | (4,2)=757575 (4,6)=757575 (4,10)=757575 (4,14)=757575 (100,40)=757575
+palette set: $3F00=27 $3F01=16 $3F02=07 $3F03=2A
+after palette set: 2 colors | (4,2)=FF9A38 (4,6)=FF9A38 (4,10)=FF9A38 (4,14)=FF9A38 (100,40)=FF9A38
+after PPUMASK=$1E forced: 2 colors | (4,2)=FF9A38 (4,6)=FF9A38 (4,10)=FF9A38 (4,14)=FF9A38 (100,40)=FF9A38
+probe7: done

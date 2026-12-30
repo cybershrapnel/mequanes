@@ -1,0 +1,12 @@
+script: start
+script: 120 frames advanced
+state: frame=83 ppuctrl=$80 ppumask=$1E
+pixels A: 1 distinct colors
+  colorA: (117,117,117)
+script: 152 frames advanced
+pixels B: 1 distinct colors
+  colorB: (117,117,117)
+pixels B: 1 distinct colors; A-vs-B changed samples: 0/3840
+checks: nmi_counter=true nmi_enable=true bg_render=true multi_color=false cycle_visible=false
+VERDICT=FAIL
+script: done

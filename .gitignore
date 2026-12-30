@@ -1,0 +1,9 @@
+# Python bytecode / caches (regenerable — not part of the archive)
+__pycache__/
+*.pyc
+*.pyo
+
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini

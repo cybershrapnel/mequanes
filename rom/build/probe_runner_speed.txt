@@ -1,0 +1,22 @@
+A: baseline score=0 speed=255 (expect 0/2)
+  heartbeat f=200 score=3 lives=3 over=0 speed=3 py=189 obs0=(236,60) obs1=(188,155) obs2=(108,75)
+  score>=5: SPEED=3 expect=3 OK
+  heartbeat f=400 score=8 lives=3 over=0 speed=4 py=197 obs0=(60,69) obs1=(149,228) obs2=(217,149)
+  score>=10: SPEED=4 expect=4 OK
+  heartbeat f=600 score=14 lives=3 over=0 speed=5 py=205 obs0=(5,115) obs1=(201,173) obs2=(129,93)
+  score>=15: SPEED=5 expect=5 OK
+  heartbeat f=800 score=23 lives=3 over=0 speed=5 py=214 obs0=(13,159) obs1=(50,178) obs2=(102,98)
+  heartbeat f=1000 score=32 lives=3 over=0 speed=5 py=214 obs0=(13,159) obs1=(50,178) obs2=(102,98)
+  heartbeat f=1200 score=41 lives=3 over=0 speed=5 py=214 obs0=(18,158) obs1=(51,183) obs2=(101,103)
+  heartbeat f=1400 score=50 lives=3 over=0 speed=5 py=214 obs0=(8,160) obs1=(49,173) obs2=(103,93)
+  heartbeat f=1600 score=59 lives=3 over=0 speed=5 py=214 obs0=(3,161) obs1=(48,168) obs2=(104,88)
+  heartbeat f=1800 score=69 lives=3 over=0 speed=5 py=214 obs0=(248,112) obs1=(47,163) obs2=(105,83)
+  heartbeat f=2000 score=78 lives=3 over=0 speed=5 py=214 obs0=(248,112) obs1=(47,163) obs2=(105,83)
+  heartbeat f=2200 score=87 lives=3 over=0 speed=5 py=214 obs0=(248,112) obs1=(47,163) obs2=(105,83)
+  heartbeat f=2400 score=96 lives=3 over=0 speed=5 py=214 obs0=(248,112) obs1=(47,163) obs2=(105,83)
+B: end score=96 speed=5 frames=2400
+  obstacle Y: 166 distinct sampled, out-of-bounds(>248): none (OK)
+  (drift makes Y continuous — the old 8px-lane grid check is obsolete;
+   camp protection is now continuous sweep coverage instead)
+  ramp milestones passed: 3/3
+DONE: RAMP VERIFIED

@@ -1,0 +1,3 @@
+dumped fb_eve_bomb.raw
+BOMB_ST=2 BOMB_X=188 BOMB_Y=208 BH_T=88 E_ALIVE=0
+done

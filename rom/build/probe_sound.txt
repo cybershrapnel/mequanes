@@ -1,0 +1,37 @@
+PLAY f=33 state=1
+walk-phase sound hits:
+  f=34 walk vol=1 freq=658
+  f=35 walk vol=1 freq=658
+  f=36 walk vol=1 freq=658
+  f=37 walk vol=1 freq=658
+  f=38 walk vol=1 freq=658
+  f=39 walk vol=1 freq=658
+  f=40 walk vol=1 freq=658
+  f=41 walk vol=1 freq=658
+  f=42 walk vol=1 freq=658
+  f=45 walk vol=1 freq=989
+  f=46 walk vol=1 freq=989
+  f=47 walk vol=1 freq=989
+  f=48 walk vol=1 freq=989
+  f=49 walk vol=1 freq=989
+  f=50 walk vol=1 freq=989
+  f=51 walk vol=1 freq=989
+  f=52 walk vol=1 freq=989
+  f=53 walk vol=1 freq=989
+  f=54 walk vol=1 freq=989
+  f=55 walk vol=1 freq=989
+score after walk = 1 (coin1 expected)
+jump-phase sound hits:
+  f=65 jump vol=1 freq=525
+  f=66 jump vol=1 freq=525
+  f=67 jump vol=1 freq=525
+  f=68 jump vol=1 freq=525
+  f=69 jump vol=1 freq=525
+  f=70 jump vol=1 freq=525
+  f=71 jump vol=1 freq=525
+  f=72 jump vol=1 freq=525
+  f=73 jump vol=1 freq=525
+  f=74 jump vol=1 freq=525
+  f=75 jump vol=1 freq=525
+py after jump = 208 (airborne expected)
+done

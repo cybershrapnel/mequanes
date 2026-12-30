@@ -1,0 +1,77 @@
+ENTRY POINTS
+  $8655 reset_entry
+  $91F3 nmi_handler
+  $9231 irq_handler
+
+MOST-REFERENCED ROUTINES (JSR/JMP targets)
+  $856B 4 refs
+  $84B1 3 refs
+  $8434 3 refs
+  $83EB 2 refs
+  $84A7 2 refs
+  $8655 1 refs
+  $8A1F 1 refs
+  $8A46 1 refs
+  $8356 1 refs
+  $82F1 1 refs
+  $836B 1 refs
+  $8552 1 refs
+  $8562 1 refs
+  $8A18 1 refs
+  $8A65 1 refs
+  $8140 1 refs
+  $8690 1 refs
+  $894A 1 refs
+  $868A 1 refs
+  $895B 1 refs
+  $8A9C 1 refs
+  $8A8B 1 refs
+
+CALL GRAPH EDGES (first 60)
+  $9231 -> $8655
+  $9201 -> $8A1F
+  $9225 -> $8A46
+  $9228 -> $8356
+  $8362 -> $82F1
+  $83A1 -> $83EB
+  $83C3 -> $83EB
+  $83F0 -> $84B1
+  $84B4 -> $836B
+  $8517 -> $8552
+  $83FE -> $84B1
+  $8411 -> $84A7
+  $8424 -> $84A7
+  $8434 -> $856B
+  $844D -> $8562
+  $8453 -> $84B1
+  $846D -> $856B
+  $848F -> $856B
+  $8495 -> $8434
+  $848C -> $8434
+  $8472 -> $856B
+  $847E -> $8434
+  $8A30 -> $8A18
+  $866F -> $8A65
+  $8672 -> $8140
+  $8687 -> $8690
+  $8690 -> $894A
+  $8693 -> $868A
+  $868A -> $895B
+  $868D -> $8A9C
+  $8A9E -> $8A8B
+
+PPU TOUCHPOINTS (21)
+  PPUADDR: 6 hits, first $89C4
+  PPUCTRL: 4 hits, first $9206
+  PPUDATA: 2 hits, first $89EC
+  PPUMASK: 3 hits, first $920B
+  PPUSCROLL: 2 hits, first $9213
+  PPUSTATUS: 4 hits, first $920E
+
+IO/APU TOUCHPOINTS (19)
+  APU-STATUS: 1 hits, first $834E
+  APU/IO: 12 hits, first $83D0
+  CTRL1: 3 hits, first $8A4B
+  CTRL2: 1 hits, first $866C
+  OAMADDR: 1 hits, first $921D
+  OAMDMA: 1 hits, first $9222

@@ -141,6 +141,7 @@ ENE_ON:    .res 1     ; 1 = enemy target alive
 ETIMER:    .res 1     ; enemy respawn countdown
 ENE_Xv:    .res 1     ; enemy current screen X (oscillates)
 ENE_DIR:   .res 1     ; enemy direction (0=left 1=right)
+SCORE:     .res 1     ; points scored (one per destroyed target)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -363,6 +364,8 @@ _border_right:
   sta ENE_Xv        ; enemy starts center-screen
   lda #$01
   sta ENE_DIR       ; drifting right
+  lda #$00
+  sta SCORE         ; no points yet
   lda #32
   sta MTIMER
   sta MRELOAD
@@ -534,6 +537,7 @@ _wp_cxn:
 _wp_cxok:
   dec BUL_ON           ; hit: consume the bullet ...
   dec ENE_ON           ; ... destroy the target
+  inc SCORE            ; ... and score a point
   lda #90
   sta ETIMER           ; ... respawn it in ~1.5s
   jmp _wp_done

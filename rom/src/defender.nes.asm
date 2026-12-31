@@ -102,6 +102,13 @@ OAMDMA    = $4014
 ; ---- tile indices ----
 TILE_BLANK   = $00
 TILE_CHECKER = $01
+TILE_SHIP    = $02
+TILE_BULLET  = $03
+TILE_ENEMY   = $04
+
+; ---- enemy target fixed position (screen coords) ----
+ENE_X = 120
+ENE_Y = 40
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -126,6 +133,12 @@ COLORIDX:  .res 1     ; fan-out output: palette-cycle index (0-15)
 ; --- game: player sprite (APPENDED at END of ZEROPAGE — never insert mid-block) ---
 P_X:       .res 1     ; player screen X
 P_Y:       .res 1     ; player screen Y
+; --- game: bullet + enemy target (APPENDED at END of ZEROPAGE) ---
+BUL_X:     .res 1     ; bullet screen X
+BUL_Y:     .res 1     ; bullet screen Y
+BUL_ON:    .res 1     ; 1 = bullet in flight
+ENE_ON:    .res 1     ; 1 = enemy target alive
+ETIMER:    .res 1     ; enemy respawn countdown
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -340,6 +353,10 @@ _border_right:
   sta P_X
   lda #112
   sta P_Y
+  lda #$00
+  sta BUL_ON        ; bullet starts off
+  lda #$01
+  sta ENE_ON        ; enemy target starts alive
   lda #32
   sta MTIMER
   sta MRELOAD
@@ -359,6 +376,7 @@ MAIN:
   ;            (pattern 11); nametable/OAM-shadow data prep is fine here —
   ;            the NMI DMAs OAM every frame.
   jsr PlayerMove
+  jsr Weapon
   jmp MAIN
 
 ; ---- player: D-pad movement + write OAM sprite 0 (the NMI DMAs it) ----
@@ -403,6 +421,89 @@ _pm_oam:
   sta $0202        ; +2 = attr (palette 0, no flip, sprite-over-BG priority)
   lda P_X
   sta $0203        ; +3 = X
+  rts
+
+; ---- Weapon: fire/move the bullet, run the enemy target, check collision ----
+; OAM slots: sprite0=ship($0200) sprite1=bullet($0204) sprite2=enemy($0208)
+; slot layout (nesemu/platform): +0=Y +1=tile +2=attr +3=X
+Weapon:
+  ; --- enemy: draw when alive; when dead, count down the respawn timer and
+  ;     keep it hidden until the timer expires (do NOT branch over the hide) ---
+  lda ENE_ON
+  bne _wp_eshow
+  dec ETIMER
+  bne _wp_ehide          ; dead + still waiting -> hide
+  inc ENE_ON             ; timer expired -> respawn the target
+_wp_eshow:
+  lda #ENE_Y
+  sta $0208        ; enemy +0 = Y
+  lda #TILE_ENEMY
+  sta $0209        ; +1 = tile
+  lda #%00000000
+  sta $020A        ; +2 = attr
+  lda #ENE_X
+  sta $020B        ; +3 = X
+  jmp _wp_bul
+_wp_ehide:
+  lda #$FF
+  sta $0208        ; hide enemy (Y=$FF, sprites have no transparency)
+_wp_bul:
+  ; --- bullet: fire on A press, otherwise move up ---
+  lda BUL_ON
+  bne _wp_bmove
+  lda PAD_EDGE
+  and #%10000000        ; A just pressed?
+  beq _wp_bhide         ; no bullet in flight -> make sure it stays hidden
+  lda P_X
+  sta BUL_X
+  lda P_Y
+  sec
+  sbc #8
+  sta BUL_Y
+  inc BUL_ON
+  jmp _wp_bmove
+_wp_bmove:
+  sec
+  lda BUL_Y
+  sbc #2               ; move up 2px/frame
+  bcs _wp_bkeep
+  dec BUL_ON           ; flew off the top -> done
+  jmp _wp_boam
+_wp_bkeep:
+  sta BUL_Y
+_wp_boam:
+  lda BUL_ON
+  beq _wp_bhide
+  lda BUL_Y
+  sta $0204        ; bullet +0 = Y
+  lda #TILE_BULLET
+  sta $0205        ; +1 = tile
+  lda #%00000000
+  sta $0206        ; +2 = attr
+  lda BUL_X
+  sta $0207        ; +3 = X
+  ; --- collision: bullet vs enemy (fixed ENE_X,ENE_Y), 8x8 boxes ---
+  lda ENE_ON
+  beq _wp_done
+  lda BUL_Y
+  cmp #(ENE_Y-7)
+  bcc _wp_done
+  cmp #(ENE_Y+8)
+  bcs _wp_done
+  lda BUL_X
+  cmp #(ENE_X-7)
+  bcc _wp_done
+  cmp #(ENE_X+8)
+  bcs _wp_done
+  dec BUL_ON           ; hit: consume the bullet ...
+  dec ENE_ON           ; ... destroy the target
+  lda #90
+  sta ETIMER           ; ... respawn it in ~1.5s
+  jmp _wp_done
+_wp_bhide:
+  lda #$FF
+  sta $0204        ; hide bullet
+_wp_done:
   rts
 
 ; ---- wait for start of vblank, then for its end ----
@@ -547,6 +648,14 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 ;        ...##...  ..####..  .######.  ########  ########  .######.  ..#..#..  ........
   .byte $18,$3C, $7E,$FF, $FF,$7E, $24,$00   ; plane0
   .byte $18,$3C, $7E,$FF, $FF,$7E, $24,$00   ; plane1
+
+; tile 3: bullet — small bright shot (color 3), center 2px on rows 2-5
+  .byte $00,$00, $18,$18, $18,$18, $00,$00   ; plane0
+  .byte $00,$00, $18,$18, $18,$18, $00,$00   ; plane1
+
+; tile 4: enemy target — classic space-invader shape (color 3)
+  .byte $24,$24, $7E,$DB, $FF,$99, $DB,$24   ; plane0
+  .byte $24,$24, $7E,$DB, $FF,$99, $DB,$24   ; plane1
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

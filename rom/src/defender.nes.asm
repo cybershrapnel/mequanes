@@ -105,6 +105,7 @@ TILE_CHECKER = $01
 TILE_SHIP    = $02
 TILE_BULLET  = $03
 TILE_ENEMY   = $04
+TILE_DIG0    = $05    ; digit "0" — score HUD digits 0-9 are tiles $05-$0E
 
 ; ---- enemy target fixed position (screen coords) ----
 ENE_X = 120
@@ -226,7 +227,7 @@ _zero_oam_src:
   sta PPUDATA
   lda #$06
   sta PPUDATA
-  lda #$00
+  lda #$27      ; color3 = bright — score digits use it (NOT NMI-cycled)
   sta PPUDATA
   ; ---- sprite palette 0 ($3F10-$3F13) so the player ship has real colors ----
   lda #$3F
@@ -369,6 +370,7 @@ _border_right:
   lda #32
   sta MTIMER
   sta MRELOAD
+  jsr RenderScore      ; draw the initial "000" score HUD (rendering still off)
 
   cli                  ; NMIs may fire now — the first one applies PPUMASK_M
 
@@ -538,6 +540,7 @@ _wp_cxok:
   dec BUL_ON           ; hit: consume the bullet ...
   dec ENE_ON           ; ... destroy the target
   inc SCORE            ; ... and score a point
+  jsr RenderScore      ; ... refresh the on-screen HUD
   lda #90
   sta ETIMER           ; ... respawn it in ~1.5s
   jmp _wp_done
@@ -545,6 +548,72 @@ _wp_bhide:
   lda #$FF
   sta $0204        ; hide bullet
 _wp_done:
+  rts
+
+; ---- RenderScore: draw SCORE as 3 digits at nametable $202D-$202F ----
+; (row 1, cols 13-15, top-center).  Preserves A/X/Y.  Digit tiles are
+; TILE_DIG0+value (BG color index 3 = $3F03, set bright in RESET and never
+; NMI-cycled).  The mid-frame $2006 write re-asserts the scroll latch after
+; (rule 9).  Called from RESET (initial "000") and on every hit.
+RenderScore:
+  pha
+  txa
+  pha
+  tya
+  pha
+  lda SCORE
+  sta TMP                ; TMP = running remainder
+  ldx #$00               ; X = hundreds (0-2)
+_rs_h:
+  cpx #$03
+  beq _rs_hdone
+  lda TMP
+  cmp #100
+  bcc _rs_hdone
+  sec
+  sbc #100
+  sta TMP
+  inx
+  jmp _rs_h
+_rs_hdone:
+  ldy #$00               ; Y = tens (0-9)
+_rs_t:
+  cpy #$0A
+  beq _rs_tdone
+  lda TMP
+  cmp #10
+  bcc _rs_tdone
+  sec
+  sbc #10
+  sta TMP
+  iny
+  jmp _rs_t
+_rs_tdone:               ; X = hundreds, Y = tens, TMP = ones
+  lda #$20
+  sta PPUADDR
+  lda #$2D
+  sta PPUADDR            ; -> $202D (nametable row 1, col 13)
+  txa
+  clc
+  adc #TILE_DIG0
+  sta PPUDATA            ; hundreds -> $202D
+  tya
+  clc
+  adc #TILE_DIG0
+  sta PPUDATA            ; tens -> $202E (auto-increment)
+  lda TMP
+  clc
+  adc #TILE_DIG0
+  sta PPUDATA            ; ones -> $202F (auto-increment)
+  lda SCROLL_X           ; rule 9: re-assert the scroll latch
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+  pla
+  tay
+  pla
+  tax
+  pla
   rts
 
 ; ---- wait for start of vblank, then for its end ----
@@ -697,6 +766,39 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 ; tile 4: enemy target — classic space-invader shape (color 3)
   .byte $24,$24, $7E,$DB, $FF,$99, $DB,$24   ; plane0
   .byte $24,$24, $7E,$DB, $FF,$99, $DB,$24   ; plane1
+
+; tiles 5-14: score digits 0-9 (5x7 font, plane0=plane1 -> BG color index 3,
+;      which RESET sets to $27 and the NMI never cycles, so the score is stable)
+; digit 0
+  .byte $70,$88, $98,$A8, $C8,$88, $70,$00   ; plane0
+  .byte $70,$88, $98,$A8, $C8,$88, $70,$00   ; plane1
+; digit 1
+  .byte $20,$60, $20,$20, $20,$20, $70,$00   ; plane0
+  .byte $20,$60, $20,$20, $20,$20, $70,$00   ; plane1
+; digit 2
+  .byte $70,$88, $08,$30, $40,$80, $F8,$00   ; plane0
+  .byte $70,$88, $08,$30, $40,$80, $F8,$00   ; plane1
+; digit 3
+  .byte $F8,$10, $20,$10, $08,$88, $70,$00   ; plane0
+  .byte $F8,$10, $20,$10, $08,$88, $70,$00   ; plane1
+; digit 4
+  .byte $10,$30, $50,$90, $F8,$10, $10,$00   ; plane0
+  .byte $10,$30, $50,$90, $F8,$10, $10,$00   ; plane1
+; digit 5
+  .byte $F8,$80, $F0,$08, $08,$88, $70,$00   ; plane0
+  .byte $F8,$80, $F0,$08, $08,$88, $70,$00   ; plane1
+; digit 6
+  .byte $30,$40, $80,$F0, $88,$88, $70,$00   ; plane0
+  .byte $30,$40, $80,$F0, $88,$88, $70,$00   ; plane1
+; digit 7
+  .byte $F8,$08, $10,$20, $40,$40, $40,$00   ; plane0
+  .byte $F8,$08, $10,$20, $40,$40, $40,$00   ; plane1
+; digit 8
+  .byte $70,$88, $88,$70, $88,$88, $70,$00   ; plane0
+  .byte $70,$88, $88,$70, $88,$88, $70,$00   ; plane1
+; digit 9
+  .byte $70,$88, $88,$78, $08,$10, $60,$00   ; plane0
+  .byte $70,$88, $88,$78, $08,$10, $60,$00   ; plane1
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

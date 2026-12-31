@@ -106,6 +106,7 @@ TILE_SHIP    = $02
 TILE_BULLET  = $03
 TILE_ENEMY   = $04
 TILE_DIG0    = $05    ; digit "0" — score HUD digits 0-9 are tiles $05-$0E
+TILE_BOMB    = $0F    ; enemy bomb (tile 15)
 
 ; ---- enemy target fixed position (screen coords) ----
 ENE_X = 120
@@ -143,6 +144,14 @@ ETIMER:    .res 1     ; enemy respawn countdown
 ENE_Xv:    .res 1     ; enemy current screen X (oscillates)
 ENE_DIR:   .res 1     ; enemy direction (0=left 1=right)
 SCORE:     .res 1     ; points scored (one per destroyed target)
+; --- game: bombs / lives / state (APPENDED at END; defender.cfg gives a $00FE
+;     zero page so these fit without shifting any address above) ---
+BOMB_X:    .res 1     ; enemy bomb screen X
+BOMB_Y:    .res 1     ; enemy bomb screen Y
+BOMB_ON:   .res 1     ; 1 = bomb in flight
+LIVES:     .res 1     ; player lives remaining
+GSTATE:    .res 1     ; 0 = play, 1 = game over
+BTIMER:    .res 1     ; countdown to the next bomb-drop attempt
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -367,10 +376,19 @@ _border_right:
   sta ENE_DIR       ; drifting right
   lda #$00
   sta SCORE         ; no points yet
+  lda #$03
+  sta LIVES         ; three lives
+  lda #$00
+  sta GSTATE        ; start in play
+  lda #$00
+  sta BOMB_ON       ; no bomb in flight
+  lda #60
+  sta BTIMER        ; first bomb-drop attempt in ~1s
   lda #32
   sta MTIMER
   sta MRELOAD
   jsr RenderScore      ; draw the initial "000" score HUD (rendering still off)
+  jsr RenderLives      ; draw the initial "3" lives digit (top-right)
 
   cli                  ; NMIs may fire now — the first one applies PPUMASK_M
 
@@ -386,9 +404,20 @@ MAIN:
   ;   PPU:     write PPUCTRL_M/PPUMASK_M/SCROLL_X/Y and the NMI applies them
   ;            (pattern 11); nametable/OAM-shadow data prep is fine here —
   ;            the NMI DMAs OAM every frame.
+  lda GSTATE
+  bne _m_over          ; game over: skip gameplay, wait for restart
   jsr PlayerMove
   jsr Weapon
+  jsr BombTick
   jmp MAIN
+_m_over:
+  lda PAD_EDGE
+  and #%10000000        ; A pressed?
+  beq _m_wait           ; not yet
+  jsr RestartGame       ; reset and return to play
+  jmp MAIN
+_m_wait:
+  jmp MAIN              ; loop (re-gates on the next frame)
 
 ; ---- player: D-pad movement + write OAM sprite 0 (the NMI DMAs it) ----
 PlayerMove:
@@ -616,6 +645,151 @@ _rs_tdone:               ; X = hundreds, Y = tens, TMP = ones
   pla
   rts
 
+; ---- BombTick: the invader drops a bomb; it falls; hitting the ship costs
+;      one life.  Carry-based 8x8 collision (wrap-safe, same pattern as the
+;      bullet).  Lives 0 -> game over (hide ship/enemy/bomb, freeze). ----
+BombTick:
+  lda BTIMER
+  bne _bt_nodrop         ; drop timer still running
+  ; timer hit 0: attempt a bomb drop
+  lda BOMB_ON
+  bne _bt_rearm          ; bomb already in flight — wait
+  lda ENE_ON
+  beq _bt_rearm          ; invader dead — no drop
+  lda ENE_Xv
+  sta BOMB_X             ; bomb starts directly beneath the invader
+  lda #ENE_Y
+  clc
+  adc #8
+  sta BOMB_Y
+  inc BOMB_ON
+_bt_rearm:
+  lda #100
+  sta BTIMER             ; next drop attempt in ~1.7s
+  jmp _bt_move
+_bt_nodrop:
+  dec BTIMER
+_bt_move:
+  lda BOMB_ON
+  beq _bt_done
+  clc
+  lda BOMB_Y
+  adc #2                 ; fall 2px/frame
+  sta BOMB_Y
+  cmp #240
+  bcc _bt_oam
+  dec BOMB_ON            ; fell off the bottom -> gone
+_bt_oam:
+  lda BOMB_ON
+  beq _bt_hide
+  lda BOMB_Y
+  sta $020C        ; bomb +0 = Y (sprite 3)
+  lda #TILE_BOMB
+  sta $020D        ; +1 = tile
+  lda #%00000000
+  sta $020E        ; +2 = attr
+  lda BOMB_X
+  sta $020F        ; +3 = X
+  ; --- bomb vs ship: |dx|<8 AND |dy|<8, carry-based (far exits = jmp) ---
+  lda BOMB_X
+  sec
+  sbc P_X
+  bcc _bc_xneg
+  cmp #8
+  bcc _bc_xok
+  jmp _bt_done
+_bc_xneg:
+  lda P_X
+  sec
+  sbc BOMB_X
+  cmp #8
+  bcc _bc_xok
+  jmp _bt_done
+_bc_xok:
+  lda BOMB_Y
+  sec
+  sbc P_Y
+  bcc _bc_yneg
+  cmp #8
+  bcc _bc_yok
+  jmp _bt_done
+_bc_yneg:
+  lda P_Y
+  sec
+  sbc BOMB_Y
+  cmp #8
+  bcc _bc_yok
+  jmp _bt_done
+_bc_yok:
+  dec BOMB_ON            ; hit: consume the bomb ...
+  dec LIVES              ; ... lose a life
+  jsr RenderLives        ; ... refresh the lives digit
+  lda LIVES
+  bne _bt_done
+  ; lives == 0 -> game over: hide ship + invader + bomb, freeze
+  lda #1
+  sta GSTATE
+  lda #$FF
+  sta $0200        ; hide ship
+  sta $0208        ; hide invader
+  sta $020C        ; hide bomb
+  jmp _bt_done
+_bt_hide:
+  lda #$FF
+  sta $020C        ; hide bomb
+_bt_done:
+  rts
+
+; ---- RenderLives: draw LIVES as one digit at nametable $203C (row 1,
+;      col 28, top-right).  Same discipline as RenderScore: digit tile,
+;      scroll-latch restore (rule 9), preserves A/X/Y. ----
+RenderLives:
+  pha
+  txa
+  pha
+  tya
+  pha
+  lda #$20
+  sta PPUADDR
+  lda #$3C
+  sta PPUADDR            ; -> $203C
+  lda LIVES
+  clc
+  adc #TILE_DIG0
+  sta PPUDATA            ; lives digit
+  lda SCROLL_X           ; rule 9: re-assert the scroll latch
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+  pla
+  tay
+  pla
+  tax
+  pla
+  rts
+
+; ---- RestartGame: A pressed on the game-over screen -> reset to play ----
+RestartGame:
+  lda #$00
+  sta SCORE
+  sta BUL_ON
+  sta BOMB_ON
+  lda #$03
+  sta LIVES
+  lda #$00
+  sta GSTATE
+  lda #$01
+  sta ENE_ON
+  lda #120
+  sta ENE_Xv
+  lda #$01
+  sta ENE_DIR
+  lda #60
+  sta BTIMER
+  jsr RenderScore
+  jsr RenderLives
+  rts
+
 ; ---- wait for start of vblank, then for its end ----
 WaitVBlank:
   lda PPUSTATUS
@@ -799,6 +973,10 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 ; digit 9
   .byte $70,$88, $88,$78, $08,$10, $60,$00   ; plane0
   .byte $70,$88, $88,$78, $08,$10, $60,$00   ; plane1
+
+; tile 15: enemy bomb — small blob (color 3), drops from the invader
+  .byte $00,$3C, $7E,$7E, $7E,$3C, $00,$00   ; plane0
+  .byte $00,$3C, $7E,$7E, $7E,$3C, $00,$00   ; plane1
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

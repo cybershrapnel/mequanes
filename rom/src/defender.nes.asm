@@ -139,6 +139,8 @@ BUL_Y:     .res 1     ; bullet screen Y
 BUL_ON:    .res 1     ; 1 = bullet in flight
 ENE_ON:    .res 1     ; 1 = enemy target alive
 ETIMER:    .res 1     ; enemy respawn countdown
+ENE_Xv:    .res 1     ; enemy current screen X (oscillates)
+ENE_DIR:   .res 1     ; enemy direction (0=left 1=right)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -357,6 +359,10 @@ _border_right:
   sta BUL_ON        ; bullet starts off
   lda #$01
   sta ENE_ON        ; enemy target starts alive
+  lda #120
+  sta ENE_Xv        ; enemy starts center-screen
+  lda #$01
+  sta ENE_DIR       ; drifting right
   lda #32
   sta MTIMER
   sta MRELOAD
@@ -427,13 +433,27 @@ _pm_oam:
 ; OAM slots: sprite0=ship($0200) sprite1=bullet($0204) sprite2=enemy($0208)
 ; slot layout (nesemu/platform): +0=Y +1=tile +2=attr +3=X
 Weapon:
-  ; --- enemy: draw when alive; when dead, count down the respawn timer and
-  ;     keep it hidden until the timer expires (do NOT branch over the hide) ---
+  ; --- enemy: alive -> oscillate ENE_Xv + draw; dead -> respawn timer + hide ---
   lda ENE_ON
-  bne _wp_eshow
-  dec ETIMER
-  bne _wp_ehide          ; dead + still waiting -> hide
-  inc ENE_ON             ; timer expired -> respawn the target
+  beq _wp_dead
+  lda ENE_DIR           ; move 1px/frame, bounce at the screen edges
+  bne _wp_eR
+  lda ENE_Xv
+  cmp #16
+  bcs _wp_eL
+  inc ENE_DIR           ; hit the left edge -> turn around
+  jmp _wp_eshow
+_wp_eL:
+  dec ENE_Xv
+  jmp _wp_eshow
+_wp_eR:
+  lda ENE_Xv
+  cmp #232
+  bcs _wp_eF
+  inc ENE_Xv
+  jmp _wp_eshow
+_wp_eF:
+  dec ENE_DIR           ; hit the right edge -> turn around
 _wp_eshow:
   lda #ENE_Y
   sta $0208        ; enemy +0 = Y
@@ -441,9 +461,14 @@ _wp_eshow:
   sta $0209        ; +1 = tile
   lda #%00000000
   sta $020A        ; +2 = attr
-  lda #ENE_X
-  sta $020B        ; +3 = X
+  lda ENE_Xv
+  sta $020B        ; +3 = X (live, moving)
   jmp _wp_bul
+_wp_dead:
+  dec ETIMER
+  bne _wp_ehide
+  inc ENE_ON             ; timer expired -> respawn
+  jmp _wp_eshow
 _wp_ehide:
   lda #$FF
   sta $0208        ; hide enemy (Y=$FF, sprites have no transparency)
@@ -490,11 +515,23 @@ _wp_boam:
   bcc _wp_done
   cmp #(ENE_Y+8)
   bcs _wp_done
+  ; X overlap: |BUL_X - ENE_Xv| < 8, carry-based (a moving enemy can put the
+  ; true distance past 127, where the naive 8-bit subtract wraps — see EVE's
+  ; touch-exploit lesson).  Carry set = BUL_X >= ENE_Xv.
   lda BUL_X
-  cmp #(ENE_X-7)
-  bcc _wp_done
-  cmp #(ENE_X+8)
+  sec
+  sbc ENE_Xv
+  bcc _wp_cxn
+  cmp #8
+  bcc _wp_cxok
+  jmp _wp_done
+_wp_cxn:
+  lda ENE_Xv
+  sec
+  sbc BUL_X
+  cmp #8
   bcs _wp_done
+_wp_cxok:
   dec BUL_ON           ; hit: consume the bullet ...
   dec ENE_ON           ; ... destroy the target
   lda #90

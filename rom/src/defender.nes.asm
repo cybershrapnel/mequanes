@@ -152,6 +152,8 @@ BOMB_ON:   .res 1     ; 1 = bomb in flight
 LIVES:     .res 1     ; player lives remaining
 GSTATE:    .res 1     ; 0 = play, 1 = game over
 BTIMER:    .res 1     ; countdown to the next bomb-drop attempt
+BSPEED:    .res 1     ; bomb fall speed px/frame — rises with score
+BINT:      .res 1     ; bomb-drop interval frames — shrinks with score
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -384,6 +386,10 @@ _border_right:
   sta BOMB_ON       ; no bomb in flight
   lda #60
   sta BTIMER        ; first bomb-drop attempt in ~1s
+  lda #2
+  sta BSPEED        ; bombs start slow (2px/frame) ...
+  lda #100
+  sta BINT          ; ... dropping every ~1.7s
   lda #32
   sta MTIMER
   sta MRELOAD
@@ -570,6 +576,7 @@ _wp_cxok:
   dec ENE_ON           ; ... destroy the target
   inc SCORE            ; ... and score a point
   jsr RenderScore      ; ... refresh the on-screen HUD
+  jsr DifficultyUp     ; ... escalate the bomb threat
   lda #90
   sta ETIMER           ; ... respawn it in ~1.5s
   jmp _wp_done
@@ -664,8 +671,8 @@ BombTick:
   sta BOMB_Y
   inc BOMB_ON
 _bt_rearm:
-  lda #100
-  sta BTIMER             ; next drop attempt in ~1.7s
+  lda BINT               ; drop interval shrinks as score climbs
+  sta BTIMER
   jmp _bt_move
 _bt_nodrop:
   dec BTIMER
@@ -674,7 +681,7 @@ _bt_move:
   beq _bt_done
   clc
   lda BOMB_Y
-  adc #2                 ; fall 2px/frame
+  adc BSPEED             ; fall BSPEED px/frame (rises with score)
   sta BOMB_Y
   cmp #240
   bcc _bt_oam
@@ -740,6 +747,31 @@ _bt_hide:
 _bt_done:
   rts
 
+; ---- DifficultyUp: called after every point scored.  The invader escalates:
+;      the bomb-drop interval shrinks (floor 40) and, every 4th point, bombs
+;      fall 1px/frame faster (cap 5).  Pressure rises with the player's skill. ----
+DifficultyUp:
+  lda BINT
+  sec
+  sbc #5               ; BINT -= 5
+  bcs _du_nb
+  lda #40              ; safety (BINT>=40 so this never borrows)
+_du_nb:
+  cmp #40
+  bcs _du_bint
+  lda #40              ; floor — never drops faster than this
+_du_bint:
+  sta BINT
+  lda SCORE
+  and #3               ; every 4th point?  (SCORE a multiple of 4)
+  bne _du_done
+  lda BSPEED
+  cmp #5
+  bcs _du_done         ; already at max fall speed
+  inc BSPEED
+_du_done:
+  rts
+
 ; ---- RenderLives: draw LIVES as one digit at nametable $203C (row 1,
 ;      col 28, top-right).  Same discipline as RenderScore: digit tile,
 ;      scroll-latch restore (rule 9), preserves A/X/Y. ----
@@ -786,6 +818,10 @@ RestartGame:
   sta ENE_DIR
   lda #60
   sta BTIMER
+  lda #2
+  sta BSPEED        ; difficulty resets with the game
+  lda #100
+  sta BINT
   jsr RenderScore
   jsr RenderLives
   rts

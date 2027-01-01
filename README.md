@@ -805,6 +805,7 @@ mequanes/
 | `platform_v1.nes` | The "TO THE TOP" platformer |
 | `defender_v1..v11.nes` | The 👾 DEFENDER arcade shooter — built incrementally v1→v11 (ship → weapon → invader → explosion → waves → game-over card → sound → dive attacks); v11 is current |
 | `breakout_v2..v7.nes` | 🧱 The BREAKOUT brick breaker — built incrementally v2→v7 (paddle → ball → bounce → 96-brick wall + score → lives/game-over → WIN@96 → score HUD); v7 is current |
+| `runner_v1.nes` | 🏃 The DODGE score-attack dodger — TITLE → PLAY → GAME OVER / WIN state machine, obstacle dodge + speed ramp + hit/invuln, full sound identity (its only snapshot — DODGE was committed complete before versioned snapshots began) |
 
 ### Documentation map
 

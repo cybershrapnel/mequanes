@@ -1252,5 +1252,16 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
 1. runner.nes "DODGE" is DONE (nesemu + FCEUX verified; wrap wedge fixed; difficulty ramp +
    camp fix + numeric score HUD + moving lanes + healthy RNG in).
 2. platform.nes "TO THE TOP" is DONE (nesemu 21/21 + speedrun WIN + FCEUX title/game/win verified).
-   Expansion candidates: more levels (gen_plat_level.py parameterized), enemies on platforms,
-   moving platforms, or a new genre: `python tools/mk.py new <name>` (template now carries rule 10).
+3. defender.nes "DEFENDER" is DONE through v9 (nesemu + FCEUX verified): title -> D-pad ship +
+   A-fire -> two oscillating invaders -> carry-based collision -> death explosions -> wave
+   progression -> bombs/lives/score/difficulty -> hit-polish blink -> GAME OVER card -> restart.
+   Posterity defender_v1..v9. **Regression suite: `tools/sweep_defender.py` (6 nesemu tests —
+   title/ship/enemies/waves/bombs/gameover); run after ANY defender change** (parity with EVE's
+   sweep_eve.py). Forced-kill technique (plant the bullet on the invader's row for one frame) +
+   BLINK=255 ship-protection for long runs are documented in the nes-rom-dev skill.
+4. Toolbelt complete (nesdiag/cpu6502/iotrace/ramtools/hexview/webui + inesinfo/chrdump/memscan);
+   README.md is the "school" doc and now carries the DEFENDER case study (four complete games).
+   NOTE: this file's detailed session log below predates defender — the git history + the
+   nes-rom-dev skill are the authoritative living record for v1..v9.
+Next candidates: defender APU sound (pending — nesemu's APU is a stub), a third invader / dive
+attacks, or a new genre: `python tools/mk.py new <name>` (template now carries rule 10).

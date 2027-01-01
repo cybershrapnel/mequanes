@@ -4,6 +4,10 @@ Last updated: 2027-01-01 — **ALL FIVE GAMES BUILT + ALL FIVE AT REGRESSION PAR
 Every genre now has a standard sweep: EVE `sweep_eve` (29), Defender `sweep_defender` (7),
 Breakout `sweep_breakout` (7), TO THE TOP `sweep_platform` (plat_sim 21 + test_platform 46 = 67),
 and **NEW 2027-01-01: DODGE `sweep_runner` (runnercheck pixel/render + test_runner 41 logic checks)**.
+**NEW 2027-01-01: `tools/sweep_all.py`** — whole-project one-command health check: builds + sweeps all
+five games, one combined verdict table, exit 0 only if every build AND sweep passes (`--only <game>` /
+`--list` / `--no-build` for bounded runs). The AI ROM maker pipeline's verification gate, and the fastest
+way to check a fresh clone on another machine.
 `rom/build/runner.nes` = side-scrolling dodge runner, ZP map verified against the $0300-$030B probe
 mirrors; movement/clamps/streaming/dodge-score/speed-ramp/hit/invuln/game-over/win/end-reset all covered.
 `tools/runnercheck.py` fixed (was screenshotting the TITLE screen — now holds START to reach PLAY) and

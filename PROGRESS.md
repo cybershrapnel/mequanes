@@ -12,6 +12,10 @@ committed state (32 MiB / 9313 files) builds + verifies green using ONLY the clo
 toolchain — `mk.py` resolves everything via `Path(__file__)`, zero machine-specific paths — so the repo
 truly works from another machine. Full 5-game `sweep_all` run also confirmed 5/5 GREEN (eve 29/29,
 defender 7/7, breakout 7/7, platform 2/2, runner 2/2).**
+**Human-face (webui) VERIFIED WORKING 2027-01-01:** `tools/webui/server.py 8765` had gone down (killed
+in a session cleanup) — restarted and confirmed end-to-end: boots DODGE, emulates into ST_PLAY (ZP reads
+PLAYER_Y=120, LIVES=3, GAME_STATE=1), renders the real game screen (vision-confirmed: player/obstacles/
+lives/score), and `/api/state` + `/api/zp` + `/api/frame` (PNG) all answer. Serves at http://localhost:8765.
 `rom/build/runner.nes` = side-scrolling dodge runner, ZP map verified against the $0300-$030B probe
 mirrors; movement/clamps/streaming/dodge-score/speed-ramp/hit/invuln/game-over/win/end-reset all covered.
 `tools/runnercheck.py` fixed (was screenshotting the TITLE screen — now holds START to reach PLAY) and

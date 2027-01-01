@@ -1,12 +1,14 @@
 # mequanes PROGRESS (persistent state — read this first after any session loss)
 
-Last updated: 2027-01-01 — **ALL FIVE GAMES BUILT; platform (TO THE TOP) brought to regression parity.**
-`rom/build/platform.nes` = 3-level platformer, fully verified (nesemu sim 21/21, speedrun WIN@417,
-FCEUX title/game-over/level2/level3/interlude/WIN pixel-exact, sfx via sound.get()) + **NEW 2027-01-01:
-`tools/test_platform.py` (46 checks) + `tools/sweep_platform.py` (plat_sim + test_platform = 67 checks)**.
-Breakout is feature-complete v1–v7 (sweep_breakout 7/7); Defender v11 (sweep 7/7); EVE (sweep 29/29);
-DODGE (runner.nes) builds + runnercheck.py — its regression suite is the remaining parity gap.
-See the EVE section below + the Platformer section further down.
+Last updated: 2027-01-01 — **ALL FIVE GAMES BUILT + ALL FIVE AT REGRESSION PARITY.**
+Every genre now has a standard sweep: EVE `sweep_eve` (29), Defender `sweep_defender` (7),
+Breakout `sweep_breakout` (7), TO THE TOP `sweep_platform` (plat_sim 21 + test_platform 46 = 67),
+and **NEW 2027-01-01: DODGE `sweep_runner` (runnercheck pixel/render + test_runner 41 logic checks)**.
+`rom/build/runner.nes` = side-scrolling dodge runner, ZP map verified against the $0300-$030B probe
+mirrors; movement/clamps/streaming/dodge-score/speed-ramp/hit/invuln/game-over/win/end-reset all covered.
+`tools/runnercheck.py` fixed (was screenshotting the TITLE screen — now holds START to reach PLAY) and
+made verdict-based (exit 1 on a failed render/movement/drift check).
+See the EVE section below + the Platformer/Runner sections further down.
 Below: merge milestone, then RE + template + jingle sections.
 
 ## EVE — the big project (ACTIVE, M0 done 2026-12-22)
@@ -1252,6 +1254,11 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
 ## Next
 1. runner.nes "DODGE" is DONE (nesemu + FCEUX verified; wrap wedge fixed; difficulty ramp +
    camp fix + numeric score HUD + moving lanes + healthy RNG in).
+   **2027-01-01: regression parity** — added `tools/test_runner.py` (41 checks: boot/title, ZP
+   init-map proof vs the $0300-$030B mirrors, UP/DOWN movement + clamps, obstacle streaming, dodge
+   scoring, speed ramp, hit→life loss, invuln grace, game-over, win@100, end→title reset, no bad
+   opcodes) + `tools/sweep_runner.py` (runnercheck pixel/render + test_runner = **2 units**); fixed
+   `runnercheck.py` (was screenshotting TITLE — now holds START to reach PLAY) and made it verdict-based.
 2. platform.nes "TO THE TOP" is DONE (nesemu 21/21 + speedrun WIN + FCEUX title/game/win verified).
    **2027-01-01: regression parity** — added `tools/test_platform.py` (46 checks: boot/title, ZP
    init-map proof, movement, jump arc, coin, enemy hit, stomp, pit death, game-over, flag→STAGE→
@@ -1297,6 +1304,7 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
    unused-OAM $00-fill would draw tile-0 sprites at the top-left (now $FF/Y=255).
    **Regression suite: `tools/sweep_breakout.py` (7 nesemu tests — paddle/ball/paddlebounce/
    bricks/lives/win/hud); run after ANY breakout change.** Posterity breakout_v2..v7.
-Next candidates: a **DODGE (runner.nes) regression suite** (the last game without one — closes
-parity), or a third Defender invader. All five genres are now built; `python tools/mk.py new <name>`
-scaffolds a sixth (template carries rule 10).
+Next candidates: all five genres are built AND at regression parity (EVE/Defender/Breakout/
+TO THE TOP/DODGE each have a sweep). From here: a third Defender invader, a sixth genre
+(`python tools/mk.py new <name>` scaffolds one; template carries rule 10), or deepening an
+existing game. No parity gaps remain.

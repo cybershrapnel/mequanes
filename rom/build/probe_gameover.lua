@@ -1,45 +1,35 @@
--- probe_gameover.lua: force GAME OVER (walk right into the pit / enemy x3)
--- and verify draw_over renders in FCEUX (rule 10: both nametables).
+-- probe_gameover.lua — force a game over under FCEUX and confirm the card
+-- renders without T-latch corruption (RenderGameOver does mid-frame $2006
+-- writes; nesemu can't model that, FCEUX can).
+-- ZP: P_X=$0F P_Y=$10 BOMB_X=$19 BOMB_Y=$1A BOMB_ON=$1B LIVES=$1C GSTATE=$1D BLINK=$21
 local OUT = "C:/Users/shrap/mequanes/rom/build/"
 local log = io.open(OUT .. "probe_gameover.txt", "w")
 local function note(s) log:write(tostring(s), "\n") log:flush() end
 local function rd(a) return memory.readbyte(a) end
-local function state() return rd(0x0308) end
-local function frame() return emu.framecount() end
 
-local f = 0
--- boot -> title
-for i = 1, 30 do emu.frameadvance() f = f + 1 end
-note(string.format("title f=%d state=%d", f, state()))
--- START -> PLAY
-for i = 1, 90 do
-  joypad.set(1, {start=true})
-  emu.frameadvance()
-  f = f + 1
-  if state() == 1 then break end
-end
+for i = 1, 20 do emu.frameadvance() end
+for i = 1, 5 do joypad.set(1, {start=true}) emu.frameadvance() end  -- title -> play
 joypad.set(1, {})
-note(string.format("PLAY f=%d state=%d lives=%d", f, state(), rd(0x0301)))
--- hold RIGHT: walk into the pit / enemy until game over
-local last_lives = rd(0x0301)
-for i = 1, 3000 do
-  joypad.set(1, {right=true})
-  emu.frameadvance()
-  f = f + 1
-  local lv = rd(0x0301)
-  if lv ~= last_lives then
-    note(string.format("f=%d LIVES %d -> %d (state=%d)", f, last_lives, lv, state()))
-    last_lives = lv
-  end
-  if state() == 2 then break end
+for i = 1, 5 do emu.frameadvance() end
+note(string.format("play:     GSTATE=%d LIVES=%d", rd(0x1D), rd(0x1C)))
+
+-- force game over: 1 life left, bomb planted on the ship, vulnerable
+memory.writebyte(0x1C, 1)        -- LIVES = 1
+memory.writebyte(0x21, 0)        -- BLINK = 0
+memory.writebyte(0x1B, 1)        -- BOMB_ON = 1
+memory.writebyte(0x19, rd(0x0F)) -- BOMB_X = P_X
+memory.writebyte(0x1A, rd(0x10)) -- BOMB_Y = P_Y
+for i = 1, 3 do emu.frameadvance() end
+note(string.format("gameover: GSTATE=%d LIVES=%d", rd(0x1D), rd(0x1C)))
+
+local ok, s = pcall(function() return gui.gdscreenshot(true) end)
+if ok and s then
+  local f = io.open(OUT .. "fbgo.raw", "wb")
+  if f then f:write(s) f:close() note("fbgo.raw written len=" .. #s)
+  else note("fbgo.raw WRITE FAILED") end
+else
+  note("gdscreenshot FAILED: " .. tostring(s))
 end
-note(string.format("GAME OVER f=%d state=%d lives=%d", f, state(), rd(0x0301)))
-step_settle = 30
-for i = 1, step_settle do emu.frameadvance() f = f + 1 end
-local ok, err = pcall(function()
-  local file = io.open(OUT .. "fb_gameover.raw", "wb")
-  if file then file:write(gui.gdscreenshot(true)) file:close() end
-end)
-note(string.format("dump fb_gameover.raw: %s (state=%d)", ok and "ok" or tostring(err), state()))
+note("DONE GAMEOVER PROBE")
 log:close()
 os.exit()

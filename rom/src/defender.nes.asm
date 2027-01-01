@@ -118,6 +118,10 @@ TILE_T       = $17
 TILE_A       = $18
 TILE_EXPLO   = $19    ; explosion burst frame A (enemy destroyed)
 TILE_EXPLO2  = $1A    ; explosion burst frame B (flicker partner)
+TILE_G       = $1B    ; --- game-over letters (tiles 27-30) ---
+TILE_M       = $1C
+TILE_O       = $1D
+TILE_V       = $1E
 
 ; ---- enemy target fixed position (screen coords) ----
 ENE_X = 120
@@ -478,7 +482,8 @@ _m_over:
   lda PAD_EDGE
   and #%10000000        ; A pressed?
   beq _m_wait           ; not yet
-  jsr RestartGame       ; reset and return to play
+  jsr ClearGameOver     ; blank the game-over text ...
+  jsr RestartGame       ; ... reset and return to play
   jmp MAIN
 _m_wait:
   jmp MAIN              ; loop (re-gates on the next frame)
@@ -948,13 +953,15 @@ _bc_yok:
   jsr RenderLives        ; ... refresh the lives digit
   lda LIVES
   bne _bt_done
-  ; lives == 0 -> game over: hide ship + invader + bomb, freeze
+  ; lives == 0 -> game over: hide EVERY sprite, draw the game-over card, freeze
   lda #1
   sta GSTATE
   lda #$FF
   sta $0200        ; hide ship
-  sta $0208        ; hide invader
+  sta $0208        ; hide invader 1
   sta $020C        ; hide bomb
+  sta $0210        ; hide invader 2
+  jsr RenderGameOver
   jmp _bt_done
 _bt_hide:
   lda #$FF
@@ -1232,6 +1239,87 @@ _ct2:
   pla
   rts
 
+; ---- RenderGameOver: draw the game-over card — "GAME OVER" (row 12, cols
+;      11-19) + "PRESS A" (row 15, cols 12-18).  Mirrors RenderTitle;
+;      preserves A/X/Y; re-asserts the scroll latch (rule 9). ----
+RenderGameOver:
+  pha
+  txa
+  pha
+  tya
+  pha
+  lda #$21
+  sta PPUADDR
+  lda #$8B
+  sta PPUADDR            ; -> $218B (row 12, col 11)
+  ldx #$00
+_rgo1:
+  lda TITLE_GOVER,x
+  sta PPUDATA
+  inx
+  cpx #$09
+  bne _rgo1
+  lda #$21
+  sta PPUADDR
+  lda #$EC
+  sta PPUADDR            ; -> $21EC (row 15, col 12)
+  ldx #$00
+_rgo2:
+  lda TITLE_PRESSA,x
+  sta PPUDATA
+  inx
+  cpx #$07
+  bne _rgo2
+  lda SCROLL_X           ; rule 9: re-assert the scroll latch
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+  pla
+  tay
+  pla
+  tax
+  pla
+  rts
+
+; ---- ClearGameOver: blank the game-over card cells (called on restart so the
+;      text does not linger over gameplay).  Same discipline as ClearTitle. ----
+ClearGameOver:
+  pha
+  txa
+  pha
+  tya
+  pha
+  lda #$21
+  sta PPUADDR
+  lda #$8B
+  sta PPUADDR
+  ldx #$09
+_cgo1:
+  lda #TILE_BLANK
+  sta PPUDATA
+  dex
+  bne _cgo1
+  lda #$21
+  sta PPUADDR
+  lda #$EC
+  sta PPUADDR
+  ldx #$07
+_cgo2:
+  lda #TILE_BLANK
+  sta PPUDATA
+  dex
+  bne _cgo2
+  lda SCROLL_X
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+  pla
+  tay
+  pla
+  tax
+  pla
+  rts
+
 ; ---- wait for start of vblank, then for its end ----
 WaitVBlank:
   lda PPUSTATUS
@@ -1357,6 +1445,9 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 ; title-screen text: "DEFENDER" (row 12) + "PRESS START" (row 15, blank = space)
 TITLE_DEFENDER: .byte TILE_D,TILE_E,TILE_F,TILE_E,TILE_N,TILE_D,TILE_E,TILE_R
 TITLE_PRESS:    .byte TILE_P,TILE_R,TILE_E,TILE_S,TILE_S,TILE_BLANK,TILE_S,TILE_T,TILE_A,TILE_R,TILE_T
+; game-over card text: "GAME OVER" (row 12) + "PRESS A" (row 15)
+TITLE_GOVER:    .byte TILE_G,TILE_A,TILE_M,TILE_E,TILE_BLANK,TILE_O,TILE_V,TILE_E,TILE_R
+TITLE_PRESSA:   .byte TILE_P,TILE_R,TILE_E,TILE_S,TILE_S,TILE_BLANK,TILE_A
 
 ; ============================================================================
 ; CHR ROM (8 KiB): 2bpp planar tiles (rule 5).  Tiles 0..1 emitted; the rest
@@ -1464,6 +1555,21 @@ TITLE_PRESS:    .byte TILE_P,TILE_R,TILE_E,TILE_S,TILE_S,TILE_BLANK,TILE_S,TILE_
 ;   ........  ..X..X..  .X.XX.X.  ..XXXX..  ..XXXX..  .X.XX.X.  ..X..X..  ........
   .byte $00,$24, $66,$3C, $3C,$66, $24,$00   ; plane0
   .byte $00,$24, $66,$3C, $3C,$66, $24,$00   ; plane1
+
+; tiles 27-30: game-over letters G M O V (7x7 font, plane0=plane1 -> BG color
+;      index 3, the same stable bright as the title letters)
+; letter G
+  .byte $3E,$41, $40,$4F, $41,$41, $3E,$00   ; plane0
+  .byte $3E,$41, $40,$4F, $41,$41, $3E,$00   ; plane1
+; letter M
+  .byte $41,$63, $55,$49, $41,$41, $41,$00   ; plane0
+  .byte $41,$63, $55,$49, $41,$41, $41,$00   ; plane1
+; letter O
+  .byte $3E,$41, $41,$41, $41,$41, $3E,$00   ; plane0
+  .byte $3E,$41, $41,$41, $41,$41, $3E,$00   ; plane1
+; letter V
+  .byte $41,$41, $41,$22, $22,$14, $08,$00   ; plane0
+  .byte $41,$41, $41,$22, $22,$14, $08,$00   ; plane1
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

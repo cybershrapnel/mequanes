@@ -55,6 +55,7 @@ python tools/memscan.py rom/build/defender.nes --watch 60   # scan live RAM
 python tools/nesdiag.py rom/build/defender.nes --frames 5 --oam --zp 0x1D   # inspect live state
 python tools/ramtools.py rom/build/defender.nes --frames 60 --freeze 0x1C=3 --watch 0x1C   # infinite lives
 python tools/hexview.py re/bombsweeper.nes --chr --tiles 2 6   # CHR tiles as ASCII art
+python tools/webui/server.py                     # HUMAN dashboard -> http://localhost:8765
 ```
 
 Build, sim, and the self-play env all use repo-relative paths, so these work from a fresh
@@ -497,6 +498,7 @@ pipeline: **identify → look → disassemble → trace → verify.**
 | `tools/nesdiag.py` | diagnose | Reusable NES diagnostic session — boot a ROM, run frames with per-frame input, then read zero-page / OAM / nametable / pixels from one object (`NesSession`). The replacement for hand-written diag scripts; used for RE *and* for verifying our own ROMs. |
 | `tools/ramtools.py` | hack | Live memory manipulation: cheat search (value search + refine by eq/ne/gt/lt/changed/unchanged/increased/decreased), **freeze** (force-write a byte every frame — infinite lives, frozen meters), watch, poke. The "change a game while it's playing" toolkit (FCEUX RAM Search/freeze + Cheat-Engine style). |
 | `tools/hexview.py` | look | NES-aware hex viewer: decodes the iNES header inline, hex+ASCII dump of any region, CHR tiles rendered as terminal ASCII art. |
+| `tools/webui/` | ui | **Human-facing browser dashboard** wrapping the whole toolbelt: live emulator frame, hex memory, OAM, zero-page watch, cheat engine (search/freeze/poke) + a live **action log** so a human can watch an agent drive the same session. `python tools/webui/server.py` → http://localhost:8765. |
 | `nesemu.py` | run | The fast deterministic sim — boots a ROM, exposes `bus.ram` / `bus.ppu.oam` / `bus.ppu.nt`, renders frames. The substrate memscan and the whole test rig run on. |
 | FCEUX (`emulator/`) | verify | Hardware-accurate ground truth. Lua probes (`re/probe_bs_*.lua`, `rom/build/probe_fceux_*.lua`) inject input + read live memory to settle what static analysis can't. |
 | `tools/cmpfb.py` `fbmap.py` `fbpeek.py` `capture_*.py` | forensics | Capture / compare / peek at rendered framebuffers (used heavily on EVE). |

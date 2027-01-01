@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mequanes — NES toolbelt</title>
+<style>
+  :root{ --bg:#14161c; --panel:#1e222b; --line:#2c313c; --fg:#d7dce4; --mut:#8b93a1;
+         --acc:#e0a33e; --acc2:#5aa9e0; --good:#6fcf6f; --bad:#e06c6c; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.45 ui-monospace,Consolas,Menlo,monospace}
+  header{display:flex;align-items:baseline;gap:14px;padding:12px 18px;
+         border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{font-size:17px;margin:0;color:var(--acc);letter-spacing:.5px}
+  #status{color:var(--mut);font-size:12px}
+  main{display:grid;grid-template-columns:minmax(420px,560px) 1fr;gap:14px;padding:14px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+         padding:12px;margin-bottom:14px}
+  .panel h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;
+            color:var(--acc2);margin:0 0 8px}
+  #frame{display:block;width:512px;height:480px;image-rendering:pixelated;
+         background:#000;border:1px solid var(--line);border-radius:4px}
+  .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+  input,select,button{background:#12151b;color:var(--fg);border:1px solid var(--line);
+         border-radius:5px;padding:5px 8px;font:inherit}
+  input:focus,select:focus{outline:1px solid var(--acc2)}
+  button{cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  button.primary{background:var(--acc);color:#14161c;border-color:var(--acc);font-weight:700}
+  input[type=number]{width:70px}
+  table{border-collapse:collapse;width:100%;font-size:12px}
+  td,th{padding:2px 6px;text-align:left;border-bottom:1px solid var(--line)}
+  th{color:var(--mut);font-weight:400}
+  .hex{white-space:pre;font-size:12px;color:var(--fg)}
+  .mut{color:var(--mut)}
+  .cand{color:var(--good)}
+  #log{max-height:220px;overflow:auto;font-size:12px}
+  #log div{padding:1px 0;border-bottom:1px dotted var(--line)}
+  .tag{color:var(--acc2)}
+  .frozen{color:var(--acc)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  label{color:var(--mut);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>mequanes — NES toolbelt</h1>
+  <span id="status">not booted</span>
+</header>
+<main>
+  <section>
+    <div class="panel">
+      <h2>Screen</h2>
+      <img id="frame" alt="emulator frame" width="512" height="480">
+      <div class="row">
+        <input id="rom" size="30" value="rom/build/defender.nes">
+        <button class="primary" onclick="boot()">Boot</button>
+      </div>
+      <div class="row">
+        <label>frames</label><input id="frames" type="number" value="60">
+        <label>hold</label>
+        <select id="hold">
+          <option value="0">— none —</option>
+          <option value="8">Start</option>
+          <option value="1">A</option>
+          <option value="2">B</option>
+          <option value="10">Up</option>
+          <option value="20">Down</option>
+          <option value="40">Left</option>
+          <option value="80">Right</option>
+        </select>
+        <button class="primary" onclick="run()">Run</button>
+        <span class="mut" id="frameno"></span>
+      </div>
+      <div class="row">
+        <span class="mut">quick hold:</span>
+        <button onclick="setHold(8)">Start</button>
+        <button onclick="setHold(1)">A</button>
+        <button onclick="setHold(0x10)">↑</button>
+        <button onclick="setHold(0x20)">↓</button>
+        <button onclick="setHold(0x40)">←</button>
+        <button onclick="setHold(0x80)">→</button>
+        <button onclick="setHold(0)">clear</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Cheat engine</h2>
+      <div class="row">
+        <label>search value</label><input id="sv" type="number" value="3">
+        <button onclick="search()">Search RAM</button>
+        <span id="scand" class="cand"></span>
+      </div>
+      <div class="row">
+        <label>freeze</label><input id="fa" size="6" placeholder="0x1C">
+        <input id="fv" size="5" placeholder="3">
+        <button onclick="freeze()">Freeze</button>
+        <span id="froz" class="frozen"></span>
+      </div>
+      <div class="row">
+        <label>poke</label><input id="pa" size="6" placeholder="0x1C">
+        <input id="pv" size="5" placeholder="1">
+        <button onclick="poke()">Poke</button>
+      </div>
+      <div class="row mut" id="cands"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="grid2">
+      <div class="panel">
+        <h2>Zero page</h2>
+        <div class="row"><input id="zpaddr" size="34" value="0x0F,0x10,0x18,0x1C,0x1D,0x21"></div>
+        <table id="zp"></table>
+      </div>
+      <div class="panel">
+        <h2>OAM — sprites</h2>
+        <table id="oam"></table>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Memory</h2>
+      <div class="row">
+        <label>addr</label><input id="maddr" size="6" value="0x0000">
+        <label>len</label><input id="mlen" type="number" value="256" style="width:80px">
+        <button onclick="loadMem()">Dump</button>
+      </div>
+      <div class="hex" id="mem"></div>
+    </div>
+    <div class="panel">
+      <h2>Action log <span class="mut">(agent + human, live)</span></h2>
+      <div id="log"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+async function api(path, body){
+  const opt = body ? {method:"POST",headers:{"Content-Type":"application/json"},
+                      body:JSON.stringify(body)} : {};
+  const r = await fetch(path, opt);
+  try { return await r.json(); } catch(e){ return {error:"bad json"}; }
+}
+function setStatus(t){ $("status").textContent = t; }
+function setHold(v){ $("hold").value = v.toString(16); }
+
+async function boot(){
+  setStatus("booting…");
+  const r = await api("/api/boot", {rom: $("rom").value.trim()});
+  setStatus(r.ok ? ("booted " + r.rom) : ("ERROR " + (r.error||"?")));
+  refresh();
+}
+async function run(){
+  const frames = parseInt($("frames").value)||1;
+  const hold = parseInt($("hold").value,16)||0;
+  const r = await api("/api/run", {frames, hold});
+  if(r.error) setStatus("ERROR "+r.error); else refresh();
+}
+async function search(){
+  const r = await api("/api/search", {value: parseInt($("sv").value)||0});
+  if(r.error){ setStatus("ERROR "+r.error); return; }
+  $("scand").textContent = r.candidates.length + " candidate(s)";
+  $("cands").textContent = r.candidates.join("  ");
+}
+async function freeze(){
+  const r = await api("/api/freeze", {addr:$("fa").value, val:$("fv").value});
+  if(r.error) setStatus("ERROR "+r.error); refresh();
+}
+async function poke(){
+  const r = await api("/api/poke", {addr:$("pa").value, val:$("pv").value});
+  if(r.error) setStatus("ERROR "+r.error); refresh();
+}
+async function loadMem(){
+  const r = await api("/api/memory?addr="+encodeURIComponent($("maddr").value)+
+                      "&len="+encodeURIComponent($("mlen").value));
+  if(r.error){ $("mem").textContent = r.error; return; }
+  const b = r.bytes; let out = "";
+  for(let i=0;i<b.length;i+=16){
+    const row = b.slice(i,i+16);
+    const hex = row.map(x=>x.toString(16).padStart(2,"0")).join(" ").padEnd(47);
+    const asc = row.map(x=>(x>=32&&x<127)?String.fromCharCode(x):".").join("");
+    out += (r.addr+i).toString(16).padStart(8,"0").toUpperCase()+"  "+hex+"  |"+asc+"|\n";
+  }
+  $("mem").textContent = out;
+}
+
+async function refresh(){
+  const st = await api("/api/state");
+  if(st.booted){
+    setStatus("▶ "+st.rom+" — frame "+st.frame);
+    $("frameno").textContent = "frame "+st.frame;
+    const fz = Object.entries(st.frozen||{}).map(([a,v])=>a+"="+v);
+    $("froz").textContent = fz.length ? ("frozen: "+fz.join(" ")) : "";
+    $("frame").src = "/api/frame?t="+Date.now();
+  }
+  // zero page
+  const zp = await api("/api/zp?addrs="+encodeURIComponent($("zpaddr").value));
+  if(zp.values){
+    let h = "<tr><th>addr</th><th>hex</th><th>dec</th></tr>";
+    for(const [a,v] of Object.entries(zp.values))
+      h += `<tr><td>${a}</td><td>0x${v.toString(16).padStart(2,"0").toUpperCase()}</td><td>${v}</td></tr>`;
+    $("zp").innerHTML = h;
+  }
+  // oam
+  const oam = await api("/api/oam");
+  if(oam.sprites){
+    let h = "<tr><th>#</th><th>Y</th><th>tile</th><th>attr</th><th>X</th></tr>";
+    for(const s of oam.sprites)
+      h += `<tr><td>${s.i}</td><td>${s.y}</td><td>0x${s.tile.toString(16).padStart(2,"0")}</td>`+
+           `<td>0x${s.attr.toString(16).padStart(2,"0")}</td><td>${s.x}</td></tr>`;
+    $("oam").innerHTML = h;
+  }
+  // log
+  const lg = await api("/api/log");
+  if(lg.log){
+    $("log").innerHTML = lg.log.slice().reverse().map(e=>{
+      const t = new Date(e.t*1000).toLocaleTimeString();
+      return `<div><span class="mut">${t}</span> <span class="tag">${e.action}</span> ${e.detail||""}</div>`;
+    }).join("");
+  }
+}
+loadMem();
+setInterval(refresh, 700);
+refresh();
+</script>
+</body>
+</html>

@@ -223,8 +223,8 @@ RESET:
   jsr WaitVBlank
   jsr WaitVBlank
 
-  ; APU: silence + inhibit the frame-counter IRQ (level-triggered on real HW)
-  lda #$00
+  ; APU: enable pulse 1 (channels default OFF) + inhibit the frame-counter IRQ
+  lda #$01
   sta $4015
   lda #$80
   sta $4017
@@ -690,6 +690,7 @@ _wp_bfire:
   sbc #8
   sta BUL_Y
   inc BUL_ON
+  jsr SfxShoot
   jmp _wp_bmove
 _wp_bmove:
   sec
@@ -740,6 +741,7 @@ _wp_cxn:
 _wp_cxok:
   dec BUL_ON           ; hit: consume the bullet ...
   dec ENE_ON           ; ... destroy the target
+  jsr SfxKill          ; ... death blip
   inc SCORE            ; ... and score a point
   jsr RenderScore      ; ... refresh the on-screen HUD
   jsr DifficultyUp     ; ... escalate the bomb threat
@@ -778,6 +780,7 @@ _wp_e2xn:
 _wp_e2xok:
   dec BUL_ON           ; hit enemy 2: same kill pipeline as enemy 1 ...
   dec E2_ON
+  jsr SfxKill          ; ... death blip
   inc SCORE
   jsr RenderScore
   jsr DifficultyUp
@@ -948,6 +951,7 @@ _bc_yneg:
 _bc_yok:
   dec BOMB_ON            ; hit: consume the bomb ...
   dec LIVES              ; ... lose a life
+  jsr SfxHit             ; ... damage buzz
   lda #90
   sta BLINK              ; ... grant invincibility frames
   jsr RenderLives        ; ... refresh the lives digit
@@ -956,6 +960,7 @@ _bc_yok:
   ; lives == 0 -> game over: hide EVERY sprite, draw the game-over card, freeze
   lda #1
   sta GSTATE
+  jsr SfxOver         ; game-over tone
   lda #$FF
   sta $0200        ; hide ship
   sta $0208        ; hide invader 1
@@ -1318,6 +1323,57 @@ _cgo2:
   pla
   tax
   pla
+  rts
+
+; ---------------------------------------------------------------------------
+; APU sound effects (pulse 1).  $4000=%1001_1111: 50% duty, length runs,
+; constant volume, vol=***  $4001=$08: sweep off.  $4002=freq-lo,
+; $4003=(len-idx<<3)|freq-hi;  freq = 111860.795/(curfreq+1).  Recipes copied
+; from runner.nes (FCEUX sound.get()-verified).  nesemu ignores $4000-$4017,
+; so these are code-safety-verified on nesemu + actual audio on FCEUX.
+; ---------------------------------------------------------------------------
+SfxShoot:                   ; fire: high blip ~880 Hz, short
+  lda #$9F
+  sta $4000
+  lda #$08
+  sta $4001
+  lda #$7E                 ; curfreq=$7E -> ~881 Hz
+  sta $4002
+  lda #$10                 ; length idx 2, freq-hi 0
+  sta $4003
+  rts
+
+SfxKill:                    ; enemy death: mid blip ~660 Hz
+  lda #$9F
+  sta $4000
+  lda #$08
+  sta $4001
+  lda #$A9                 ; curfreq=$A9 -> ~658 Hz
+  sta $4002
+  lda #$10
+  sta $4003
+  rts
+
+SfxHit:                     ; player hit: low buzz ~200 Hz
+  lda #$9F
+  sta $4000
+  lda #$08
+  sta $4001
+  lda #$2E                 ; curfreq=$22E -> ~200 Hz
+  sta $4002
+  lda #$12
+  sta $4003
+  rts
+
+SfxOver:                    ; game over: low tone ~120 Hz, longer
+  lda #$9F
+  sta $4000
+  lda #$08
+  sta $4001
+  lda #$A3                 ; curfreq=$3A3 -> ~120 Hz
+  sta $4002
+  lda #$23
+  sta $4003
   rts
 
 ; ---- wait for start of vblank, then for its end ----

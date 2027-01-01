@@ -9,7 +9,7 @@
 
 Everything here was built by an AI (Hermes) driving a real 6502 toolchain and verified on
 two emulators — a fast deterministic simulator (`nesemu.py`) and FCEUX (hardware-accurate
-PPU). The result: **four complete games + a test-ROM suite + a self-play AI that both
+PPU). The result: **five complete games + a test-ROM suite + a self-play AI that both
 plays the games and finds their bugs.**
 
 ---
@@ -418,7 +418,7 @@ reach** — exactly the kind of bug an AI ROM maker's own testing has to catch.
 
 ## Part VII — The games, case study by case study
 
-Four complete games + a test-ROM suite, all in assembly, all verified on both emulators.
+Five complete games + a test-ROM suite, all in assembly, all verified on both emulators.
 
 ### 🧗 TO THE TOP (`platform.nes`) — the platformer
 
@@ -478,6 +478,35 @@ enemies / waves / bombs / game-over / dive) run after every change, plus FCEUX p
 finished game renders + sounds clean on the accurate emulator. Snapshots `defender_v1..v11` are
 kept in `rom/posterity/`. Like
 EVE, it's one example of the AI ROM maker working — not the project's purpose.
+
+### 🧱 BREAKOUT (`breakout.nes`) — the brick breaker
+
+A complete brick breaker — the fifth game and a brand-new genre — built incrementally from
+template v2, v1→v7, each layer added **without touching the previous one**: paddle → ball →
+bounce → brick wall + score → lives/game-over → WIN → score HUD. **What it does:** a D-pad
+paddle (clamped 0..248) → a 1px/frame diagonal ball bouncing off all four walls →
+paddle/ball collision → a 96-brick wall (rows 3-6 × cols 4-27) → bricks break and SCORE
+climbs → a ball that reaches the floor is a MISS and costs a life (3 lives, ball respawns
+upper-center) → GAME OVER at zero lives → **WIN latches when the 96th and final brick falls
+(SCORE=96)** → a two-digit score HUD at top-center. **The lessons it taught:**
+- **The brick grid lives in a RAM array (`$0300`), not the nametable.** Reading the
+  nametable mid-frame fights the T latch (rule 9). The main loop flips the RAM byte and
+  queues a blank; the NMI performs the `$2006`/`$2007` write during vblank and increments
+  SCORE — the same vblank-safe PPU discipline used everywhere else.
+- **Bricks need a 1px transparent border** (a 6×6 color-3 block inside an 8×8 tile) so
+  neighbours read as separate; a solid 8×8 fused them into one bar — caught by FCEUX
+  vision (pixels don't lie).
+- **The WIN threshold must be exact.** SCORE counts broken bricks and WIN only latches at
+  96 (the whole wall); below that, breaking bricks never wins.
+- **Sprite work exposes scaffold gaps.** The first sprites revealed PPUMASK left sprites
+  OFF, and the unused-OAM `$00` fill was drawing tile-0 garbage at the top-left (fixed:
+  `$FF`/Y=255).
+
+**Verified:** a 7-test nesemu regression suite (`tools/sweep_breakout.py` —
+paddle/ball/paddlebounce/bricks/lives/win/hud) run after every change, plus FCEUX vision
+confirming the brick wall and the "00" score HUD. Snapshots `breakout_v2..v7` are kept in
+`rom/posterity/`. Like the others, it's one example of the AI ROM maker working — not the
+project's purpose.
 
 ### 🩸 EVE (`eve.nes`) — the big one (one game of several)
 
@@ -775,6 +804,7 @@ mequanes/
 | `eve_touchfix_2026-12-30.nes` | **Current** — fixed the 8-bit touch-exploit the AI discovered |
 | `platform_v1.nes` | The "TO THE TOP" platformer |
 | `defender_v1..v11.nes` | The 👾 DEFENDER arcade shooter — built incrementally v1→v11 (ship → weapon → invader → explosion → waves → game-over card → sound → dive attacks); v11 is current |
+| `breakout_v2..v7.nes` | 🧱 The BREAKOUT brick breaker — built incrementally v2→v7 (paddle → ball → bounce → 96-brick wall + score → lives/game-over → WIN@96 → score HUD); v7 is current |
 
 ### Documentation map
 

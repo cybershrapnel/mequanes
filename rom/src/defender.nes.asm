@@ -122,6 +122,8 @@ TILE_EXPLO2  = $1A    ; explosion burst frame B (flicker partner)
 ; ---- enemy target fixed position (screen coords) ----
 ENE_X = 120
 ENE_Y = 40
+E2_X0 = 60     ; enemy 2 start X (left-of-center, distinct from enemy 1)
+E2_Y  = 56     ; enemy 2 row (one 8px band below enemy 1 — two rows, no overlap)
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -174,6 +176,14 @@ EXP_TIMER: .res 1     ; explosion countdown frames (0 = no burst active)
 WAVE:      .res 1     ; current wave (starts at 1)
 WCTIMER:   .res 1     ; kills remaining until the next wave
 RESPAWN:   .res 1     ; respawn delay frames — shrinks each wave (floor 30)
+; --- game: second invader (APPENDED at END of ZEROPAGE) ---
+E2_Xv:     .res 1     ; enemy 2 current screen X (oscillates)
+E2_DIR:    .res 1     ; enemy 2 direction (0=left 1=right)
+E2_ON:     .res 1     ; 1 = enemy 2 alive
+E2_RT:     .res 1     ; enemy 2 respawn countdown (independent of ETIMER)
+E2_EX:     .res 1     ; enemy 2 explosion X
+E2_EY:     .res 1     ; enemy 2 explosion Y
+E2_ET:     .res 1     ; enemy 2 explosion countdown (0 = no burst)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -419,6 +429,15 @@ _border_right:
   sta WCTIMER       ; 5 kills per wave
   lda #90
   sta RESPAWN       ; respawn delay (shrinks each wave, floor 30)
+  lda #E2_X0
+  sta E2_Xv         ; enemy 2 starts left-of-center ...
+  lda #$00
+  sta E2_DIR        ; ... drifting left
+  lda #$01
+  sta E2_ON         ; enemy 2 alive from the start
+  lda #$00
+  sta E2_RT         ; no pending respawn
+  sta E2_ET         ; no stray explosion at boot
   lda #32
   sta MTIMER
   sta MRELOAD
@@ -521,8 +540,9 @@ _pm_draw:
   sta $0203        ; +3 = X
   rts
 
-; ---- Weapon: fire/move the bullet, run the enemy target, check collision ----
-; OAM slots: sprite0=ship($0200) sprite1=bullet($0204) sprite2=enemy($0208)
+; ---- Weapon: fire/move the bullet, run BOTH invaders, check collision ----
+; OAM slots: sprite0=ship($0200) sprite1=bullet($0204) sprite2=enemy1($0208)
+;            sprite3=bomb($020C) sprite4=enemy2($0210)
 ; slot layout (nesemu/platform): +0=Y +1=tile +2=attr +3=X
 Weapon:
   ; --- enemy: alive -> oscillate ENE_Xv + draw; dead -> respawn timer + hide ---
@@ -555,7 +575,7 @@ _wp_eshow:
   sta $020A        ; +2 = attr
   lda ENE_Xv
   sta $020B        ; +3 = X (live, moving)
-  jmp _wp_bul
+  jmp _wp_e2proc   ; enemy 1 done this frame -> process enemy 2
 _wp_dead:
   dec ETIMER
   bne _wp_dexp          ; still respawning -> explosion or hide
@@ -580,17 +600,84 @@ _wp_dexp3:
   sta $020A        ; +2 = attr
   lda EXP_X
   sta $020B        ; +3 = X
-  jmp _wp_bul
+  jmp _wp_e2proc   ; enemy 1 exploding/hiding -> still process enemy 2
 _wp_ehide:
   lda #$FF
-  sta $0208        ; hide enemy (Y=$FF, sprites have no transparency)
+  sta $0208        ; hide enemy 1 (Y=$FF, sprites have no transparency)
+  ; fall through into the enemy 2 section
+; --- enemy 2: alive -> oscillate E2_Xv + draw slot 4 ($0210-$0213);
+;     dead -> its own respawn countdown + explosion + hide.  Mirrors the
+;     enemy 1 section exactly, but every timer/position is independent. ---
+_wp_e2proc:
+  lda E2_ON
+  beq _wp_e2dead
+  lda E2_DIR           ; move 1px/frame, bounce at the screen edges
+  bne _wp_e2R
+  lda E2_Xv
+  cmp #16
+  bcs _wp_e2L
+  inc E2_DIR           ; hit the left edge -> turn around
+  jmp _wp_e2show
+_wp_e2L:
+  dec E2_Xv
+  jmp _wp_e2show
+_wp_e2R:
+  lda E2_Xv
+  cmp #232
+  bcs _wp_e2F
+  inc E2_Xv
+  jmp _wp_e2show
+_wp_e2F:
+  dec E2_DIR           ; hit the right edge -> turn around
+_wp_e2show:
+  lda #E2_Y
+  sta $0210        ; enemy 2 +0 = Y (sprite slot 4)
+  lda #TILE_ENEMY
+  sta $0211        ; +1 = tile
+  lda #%00000000
+  sta $0212        ; +2 = attr
+  lda E2_Xv
+  sta $0213        ; +3 = X (live, moving)
+  jmp _wp_bul
+_wp_e2dead:
+  dec E2_RT
+  bne _wp_e2dexp         ; still respawning -> explosion or hide
+  inc E2_ON              ; timer expired -> respawn
+  jmp _wp_e2show
+_wp_e2dexp:
+  lda E2_ET
+  beq _wp_e2hide         ; no burst active -> hide
+  dec E2_ET
+  lda E2_EY
+  sta $0210        ; explosion +0 = Y
+  lda E2_ET
+  and #%00000010       ; flicker: swap burst frames every 2 ticks
+  bne _wp_e2dexp2
+  lda #TILE_EXPLO
+  jmp _wp_e2dexp3
+_wp_e2dexp2:
+  lda #TILE_EXPLO2
+_wp_e2dexp3:
+  sta $0211        ; +1 = tile
+  lda #%00000000
+  sta $0212        ; +2 = attr
+  lda E2_EX
+  sta $0213        ; +3 = X
+  jmp _wp_bul
+_wp_e2hide:
+  lda #$FF
+  sta $0210        ; hide enemy 2 (Y=$FF)
 _wp_bul:
   ; --- bullet: fire on A press, otherwise move up ---
   lda BUL_ON
   bne _wp_bmove
   lda PAD_EDGE
   and #%10000000        ; A just pressed?
-  beq _wp_bhide         ; no bullet in flight -> make sure it stays hidden
+  bne _wp_bfire
+  jmp _wp_bhide         ; no bullet in flight -> make sure it stays hidden
+                        ; (absolute: _wp_bhide fell out of near-branch range
+                        ;  when the enemy-2 collision block moved it farther)
+_wp_bfire:
   lda P_X
   sta BUL_X
   lda P_Y
@@ -610,7 +697,9 @@ _wp_bkeep:
   sta BUL_Y
 _wp_boam:
   lda BUL_ON
-  beq _wp_bhide
+  bne _wp_bdraw
+  jmp _wp_bhide         ; flew off / gone -> hide (absolute: range)
+_wp_bdraw:
   lda BUL_Y
   sta $0204        ; bullet +0 = Y
   lda #TILE_BULLET
@@ -619,14 +708,14 @@ _wp_boam:
   sta $0206        ; +2 = attr
   lda BUL_X
   sta $0207        ; +3 = X
-  ; --- collision: bullet vs enemy (fixed ENE_X,ENE_Y), 8x8 boxes ---
+  ; --- collision: bullet vs enemy 1, else enemy 2 (8x8 boxes, carry-based) ---
   lda ENE_ON
-  beq _wp_done
+  beq _wp_e2coll
   lda BUL_Y
   cmp #(ENE_Y-7)
-  bcc _wp_done
+  bcc _wp_e2coll
   cmp #(ENE_Y+8)
-  bcs _wp_done
+  bcs _wp_e2coll
   ; X overlap: |BUL_X - ENE_Xv| < 8, carry-based (a moving enemy can put the
   ; true distance past 127, where the naive 8-bit subtract wraps — see EVE's
   ; touch-exploit lesson).  Carry set = BUL_X >= ENE_Xv.
@@ -636,13 +725,13 @@ _wp_boam:
   bcc _wp_cxn
   cmp #8
   bcc _wp_cxok
-  jmp _wp_done
+  jmp _wp_e2coll
 _wp_cxn:
   lda ENE_Xv
   sec
   sbc BUL_X
   cmp #8
-  bcs _wp_done
+  bcs _wp_e2coll
 _wp_cxok:
   dec BUL_ON           ; hit: consume the bullet ...
   dec ENE_ON           ; ... destroy the target
@@ -656,6 +745,46 @@ _wp_cxok:
   sta EXP_Y
   lda #14
   sta EXP_TIMER        ; ... burst for ~14 frames
+  lda RESPAWN
+  sta ETIMER           ; ... and it returns after the (wave-scaled) delay
+  jmp _wp_done
+; --- collision: bullet vs enemy 2 (independent row E2_Y, same 8x8 boxes) ---
+_wp_e2coll:
+  lda E2_ON
+  beq _wp_done
+  lda BUL_Y
+  cmp #(E2_Y-7)
+  bcc _wp_done
+  cmp #(E2_Y+8)
+  bcs _wp_done
+  lda BUL_X
+  sec
+  sbc E2_Xv
+  bcc _wp_e2xn
+  cmp #8
+  bcc _wp_e2xok
+  jmp _wp_done
+_wp_e2xn:
+  lda E2_Xv
+  sec
+  sbc BUL_X
+  cmp #8
+  bcs _wp_done
+_wp_e2xok:
+  dec BUL_ON           ; hit enemy 2: same kill pipeline as enemy 1 ...
+  dec E2_ON
+  inc SCORE
+  jsr RenderScore
+  jsr DifficultyUp
+  jsr WaveTick
+  lda E2_Xv
+  sta E2_EX            ; ... its own explosion ...
+  lda #E2_Y
+  sta E2_EY
+  lda #14
+  sta E2_ET
+  lda RESPAWN
+  sta E2_RT            ; ... and its own respawn countdown
   jmp _wp_done
 _wp_bhide:
   lda #$FF
@@ -858,13 +987,14 @@ _du_bint:
 _du_done:
   rts
 
-; ---- WaveTick: called on every kill.  Counts kills toward the next wave; on
-;      wave-up it raises WAVE, shortens the respawn delay (floor 30 frames)
-;      and refreshes the wave HUD.  Finally sets ETIMER = RESPAWN, so the
-;      invader comes back faster as the waves climb. ----
+; ---- WaveTick: called on every kill (either invader).  Counts kills toward
+;      the next wave; on wave-up it raises WAVE, shortens the respawn delay
+;      (floor 30 frames) and refreshes the wave HUD.  The per-enemy respawn
+;      timer (ETIMER / E2_RT) is set by the collision handlers, NOT here —
+;      otherwise killing one invader would clobber the other's countdown. ----
 WaveTick:
   dec WCTIMER
-  bne _wt_set
+  bne _wt_done
   inc WAVE             ; every 5 kills -> next wave
   lda #5
   sta WCTIMER
@@ -881,9 +1011,7 @@ _wt_cmp:
 _wt_store:
   sta RESPAWN
   jsr RenderWave
-_wt_set:
-  lda RESPAWN
-  sta ETIMER
+_wt_done:
   rts
 
 ; ---- RenderLives: draw LIVES as one digit at nametable $203C (row 1,
@@ -1009,6 +1137,15 @@ RestartGame:
   sta WCTIMER       ; 5 kills per wave
   lda #90
   sta RESPAWN       ; respawn delay resets with the game
+  lda #E2_X0
+  sta E2_Xv
+  lda #$00
+  sta E2_DIR
+  lda #$01
+  sta E2_ON
+  lda #$00
+  sta E2_RT
+  sta E2_ET         ; no stray explosion on restart
   jsr RenderScore
   jsr RenderLives
   jsr RenderWave

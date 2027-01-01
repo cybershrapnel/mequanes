@@ -54,6 +54,7 @@ python tools/disasm.py re/bombsweeper.nes      # 6502 disassembly + call/PPU map
 python tools/memscan.py rom/build/defender.nes --watch 60   # scan live RAM
 python tools/nesdiag.py rom/build/defender.nes --frames 5 --oam --zp 0x1D   # inspect live state
 python tools/cpu6502.py rom/build/defender.nes --frames 5 --step 12          # single-step + disasm
+python tools/iotrace.py rom/build/defender.nes --frames 3 --stats            # PPU/APU access profile
 python tools/ramtools.py rom/build/defender.nes --frames 60 --freeze 0x1C=3 --watch 0x1C   # infinite lives
 python tools/hexview.py re/bombsweeper.nes --chr --tiles 2 6   # CHR tiles as ASCII art
 python tools/webui/server.py                     # HUMAN dashboard -> http://localhost:8765
@@ -498,6 +499,7 @@ pipeline: **identify → look → disassemble → trace → verify.**
 | `tools/memscan.py` | trace | Cheat-search-style RAM scan/watch on nesemu: `--scan V`, `--range LO,HI`, `--watch N` (diff RAM across frames). The fastest way to find lives/score/timers/entity state in an unknown ROM. |
 | `tools/nesdiag.py` | diagnose | Reusable NES diagnostic session — boot a ROM, run frames with per-frame input, then read zero-page / OAM / nametable / pixels from one object (`NesSession`). The replacement for hand-written diag scripts; used for RE *and* for verifying our own ROMs. |
 | `tools/cpu6502.py` | debug | 6502 debugger — single-step, breakpoints, live disassembly at the PC (PPU/APU-annotated, reuses disasm.py's FCEUX-derived table), register/flag state. Wraps nesemu so cycles/PPU/NMI advance while you step. Library + CLI + wired into the webui. |
+| `tools/iotrace.py` | trace | PPU/APU/IO register tracer — logs every access to $2000-$2007 / $4000-$4017 / $4014 / $4016 with register names + per-register stats. The I/O-side complement to cpu6502: see what a ROM does with the hardware (scroll / palette / sprite-DMA / tone writes) with no disassembly. Library + CLI + wired into the webui. |
 | `tools/ramtools.py` | hack | Live memory manipulation: cheat search (value search + refine by eq/ne/gt/lt/changed/unchanged/increased/decreased), **freeze** (force-write a byte every frame — infinite lives, frozen meters), watch, poke. The "change a game while it's playing" toolkit (FCEUX RAM Search/freeze + Cheat-Engine style). |
 | `tools/hexview.py` | look | NES-aware hex viewer: decodes the iNES header inline, hex+ASCII dump of any region, CHR tiles rendered as terminal ASCII art. |
 | `tools/webui/` | ui | **Human-facing browser dashboard** wrapping the whole toolbelt: live emulator frame, hex memory, OAM, zero-page watch, cheat engine (search/freeze/poke) + a live **action log** so a human can watch an agent drive the same session. `python tools/webui/server.py` → http://localhost:8765. |
@@ -713,7 +715,7 @@ mequanes/
 │   ├── build/                 built ROMs + FCEUX probes (.lua) + the trained agent net
 │   └── posterity/             every milestone snapshot (never deleted)
 ├── tools/                     builder (mk.py), test sweep, disassembler, RE + debug tools
-│                              (nesdiag / cpu6502 / ramtools / hexview / inesinfo / chrdump / memscan),
+│                              (nesdiag / cpu6502 / iotrace / ramtools / hexview / inesinfo / chrdump / memscan),
 │                              + the self-play system
 ├── emulator/                  FCEUX (vendored; our Lua-engine edits captured in docs/)
 ├── toolchain/                 cc65 assembler (vendored)

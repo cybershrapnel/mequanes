@@ -133,6 +133,20 @@
       <pre class="hex" id="disasm" style="margin:8px 0 0;max-height:230px;overflow:auto"></pre>
     </div>
     <div class="panel">
+      <h2>I/O trace <span class="mut">(PPU / APU / controller)</span></h2>
+      <div class="row">
+        <select id="iofilt" onchange="refreshIo()">
+          <option value="io">all I/O</option>
+          <option value="ppu">PPU only</option>
+          <option value="apu">APU only</option>
+        </select>
+        <button onclick="ioClear()">Clear</button>
+        <span class="mut" id="io-count"></span>
+      </div>
+      <table id="io-stats"></table>
+      <pre class="hex" id="io-events" style="margin:8px 0 0;max-height:150px;overflow:auto"></pre>
+    </div>
+    <div class="panel">
       <h2>Memory</h2>
       <div class="row">
         <label>addr</label><input id="maddr" size="6" value="0x0000">
@@ -204,6 +218,23 @@ async function refreshCpu(){
   if(dz.instructions) $("disasm").textContent = dz.instructions.map(i=>
     `${i.addr===st.pc?">>":"  "} $${hx4(i.addr)}: ${i.text}`).join("\n");
 }
+async function ioClear(){ await api("/api/io/clear", {}); refreshIo(); }
+async function refreshIo(){
+  const filt = $("iofilt").value;
+  const st = await api("/api/io/stats?filter="+filt);
+  if(st.stats){
+    let h = "<tr><th>op</th><th>register</th><th>count</th></tr>";
+    for(const [k, n] of st.stats)
+      h += `<tr><td>${k[0]}</td><td>${k[1]}</td><td>${n}</td></tr>`;
+    $("io-stats").innerHTML = h;
+  }
+  const ev = await api("/api/io/events?filter="+filt+"&limit=30");
+  if(ev.events){
+    $("io-events").textContent = ev.events.map(e=>
+      `f${e.frame} ${e.rw} $${hx4(e.addr)} ${(e.name||"").padEnd(10)} = $${hx(e.val)}`).join("\n");
+    $("io-count").textContent = ev.events.length + " recent";
+  }
+}
 async function loadMem(){
   const r = await api("/api/memory?addr="+encodeURIComponent($("maddr").value)+
                       "&len="+encodeURIComponent($("mlen").value));
@@ -254,6 +285,8 @@ async function refresh(){
   }
   // debugger
   refreshCpu();
+  // I/O trace
+  refreshIo();
 }
 loadMem();
 setInterval(refresh, 700);

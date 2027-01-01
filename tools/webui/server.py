@@ -29,6 +29,7 @@ for _p in (_TOOLS, _REPO):
 
 from ramtools import RamTools
 from cpu6502 import Cpu6502
+from iotrace import IoTracer, annotate
 from nesdiag import NesSession
 
 INDEX = os.path.join(_HERE, "index.html")
@@ -36,6 +37,7 @@ DEFAULT_ROM = os.path.join(_REPO, "rom", "build", "defender.nes")
 
 _rt = None                       # global RamTools session (shared UI + agent)
 _dbg = None                      # global Cpu6502 debugger (shares _rt.s session)
+_io = None                       # global IoTracer (patches the shared session's bus)
 _lock = threading.Lock()
 _log = []                        # action log: [{t, action, detail}]
 
@@ -145,13 +147,27 @@ class Handler(BaseHTTPRequestHandler):
                     cnt = int(q.get("count", ["12"])[0])
                     a = int(addr, 0) if addr else None
                     self._json({"instructions": _dbg.disasm(addr=a, count=cnt)})
+                elif p == "/api/io/stats":
+                    if _io is None:
+                        self._json({"error": "no session"}, 400); return
+                    filt = q.get("filter", ["io"])[0]
+                    self._json({"stats": [[list(k), v] for k, v in _io.stats(filt)]})
+                elif p == "/api/io/events":
+                    if _io is None:
+                        self._json({"error": "no session"}, 400); return
+                    filt = q.get("filter", ["io"])[0]
+                    lim = int(q.get("limit", ["40"])[0])
+                    evs = _io.recent(lim, filt)
+                    for e in evs:
+                        e["name"] = annotate(e["addr"])
+                    self._json({"events": evs})
                 else:
                     self._json({"error": "not found"}, 404)
         except Exception as e:
             self._json({"error": "%s: %s" % (type(e).__name__, e)}, 500)
 
     def do_POST(self):
-        global _rt, _dbg
+        global _rt, _dbg, _io
         u = urlparse(self.path)
         p = u.path
         b = self._body()
@@ -162,6 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                     ses = NesSession(rom)
                     _rt = RamTools(rom, session=ses)
                     _dbg = Cpu6502(rom, session=ses)
+                    _io = IoTracer(rom, session=ses)
                     log("boot", os.path.basename(rom))
                     self._json({"ok": True, "rom": rom})
                 elif p == "/api/run":
@@ -221,6 +238,11 @@ class Handler(BaseHTTPRequestHandler):
                     r = _dbg.run_until_bp()
                     log("run-bp", "%d steps %s" % (r["steps"], "HIT" if r["hit"] else "max"))
                     self._json(r)
+                elif p == "/api/io/clear":
+                    if _io is None:
+                        self._json({"error": "no session"}, 400); return
+                    _io.clear(); log("io-clear", "")
+                    self._json({"ok": True})
                 else:
                     self._json({"error": "not found"}, 404)
         except Exception as e:

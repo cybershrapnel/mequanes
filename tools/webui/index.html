@@ -147,6 +147,16 @@
       <pre class="hex" id="io-events" style="margin:8px 0 0;max-height:150px;overflow:auto"></pre>
     </div>
     <div class="panel">
+      <h2>CHR tiles <span class="mut">(graphics)</span></h2>
+      <div class="row">
+        <label>start</label><input id="chrstart" type="number" value="0" style="width:70px">
+        <label>count</label><input id="chrcount" type="number" value="64" style="width:70px">
+        <button onclick="renderChrSheet()">Render</button>
+        <span class="mut" id="chrinfo"></span>
+      </div>
+      <canvas id="chrcanvas" width="256" height="256" style="margin-top:8px;image-rendering:pixelated;max-width:100%;background:#101014"></canvas>
+    </div>
+    <div class="panel">
       <h2>Memory</h2>
       <div class="row">
         <label>addr</label><input id="maddr" size="6" value="0x0000">
@@ -177,6 +187,7 @@ async function boot(){
   setStatus("booting…");
   const r = await api("/api/boot", {rom: $("rom").value.trim()});
   setStatus(r.ok ? ("booted " + r.rom) : ("ERROR " + (r.error||"?")));
+  if(r.ok) loadChr();
   refresh();
 }
 async function run(){
@@ -235,6 +246,47 @@ async function refreshIo(){
     $("io-count").textContent = ev.events.length + " recent";
   }
 }
+let CHR = null;
+async function loadChr(){
+  const r = await api("/api/chr");
+  if(r.chr_b64){
+    const bin = atob(r.chr_b64);
+    CHR = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) CHR[i] = bin.charCodeAt(i);
+    renderChrSheet();
+  }
+}
+function renderChrSheet(){
+  if(!CHR) return;
+  const start = parseInt($("chrstart").value)||0;
+  const count = Math.min(Math.max(parseInt($("chrcount").value)||64,1), 512);
+  const cols = 8, SCALE = 4;
+  const rows = Math.ceil(count/cols);
+  const cv = $("chrcanvas");
+  cv.width = cols*8*SCALE; cv.height = rows*8*SCALE;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#101014"; ctx.fillRect(0,0,cv.width,cv.height);
+  const RAMP = ["#1a1a1f","#6a6a72","#a8a8b0","#e8e8f0"];
+  let shown = 0;
+  for(let t=0;t<count;t++){
+    const off = (start+t)*16;
+    if(off+16 > CHR.length) break;
+    const tx = (t%cols)*8*SCALE, ty = Math.floor(t/cols)*8*SCALE;
+    for(let row=0;row<8;row++){
+      const p0 = CHR[off+row], p1 = CHR[off+8+row];
+      for(let col=0;col<8;col++){
+        const bit = 7-col;
+        const ci = ((p0>>bit)&1) | (((p1>>bit)&1)<<1);
+        ctx.fillStyle = RAMP[ci];
+        ctx.fillRect(tx+col*SCALE, ty+row*SCALE, SCALE, SCALE);
+      }
+    }
+    ctx.strokeStyle = "#2c313c";
+    ctx.strokeRect(tx+0.5, ty+0.5, 8*SCALE-1, 8*SCALE-1);
+    shown++;
+  }
+  $("chrinfo").textContent = shown + " tile(s) @ $" + start.toString(16).toUpperCase();
+}
 async function loadMem(){
   const r = await api("/api/memory?addr="+encodeURIComponent($("maddr").value)+
                       "&len="+encodeURIComponent($("mlen").value));
@@ -289,6 +341,7 @@ async function refresh(){
   refreshIo();
 }
 loadMem();
+loadChr();
 setInterval(refresh, 700);
 refresh();
 </script>

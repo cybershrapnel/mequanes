@@ -15,7 +15,7 @@ Agent side (same session the UI shows):
     curl -s localhost:8765/api/boot -d '{"rom":"rom/build/defender.nes"}'
     curl -s localhost:8765/api/run  -d '{"frames":60,"hold":8}'
 """
-import sys, os, json, struct, zlib, time
+import sys, os, json, struct, zlib, time, base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 import threading
@@ -161,6 +161,12 @@ class Handler(BaseHTTPRequestHandler):
                     for e in evs:
                         e["name"] = annotate(e["addr"])
                     self._json({"events": evs})
+                elif p == "/api/chr":
+                    if _rt is None:
+                        self._json({"error": "no session"}, 400); return
+                    cb = bytes(_rt.s.bus.ppu.chr)
+                    self._json({"chr_b64": base64.b64encode(cb).decode(),
+                                "size": len(cb)})
                 else:
                     self._json({"error": "not found"}, 404)
         except Exception as e:

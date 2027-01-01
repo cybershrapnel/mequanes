@@ -53,6 +53,8 @@ python tools/chrdump.py re/bombsweeper.nes     # dump its CHR graphics to a PNG 
 python tools/disasm.py re/bombsweeper.nes      # 6502 disassembly + call/PPU map
 python tools/memscan.py rom/build/defender.nes --watch 60   # scan live RAM
 python tools/nesdiag.py rom/build/defender.nes --frames 5 --oam --zp 0x1D   # inspect live state
+python tools/ramtools.py rom/build/defender.nes --frames 60 --freeze 0x1C=3 --watch 0x1C   # infinite lives
+python tools/hexview.py re/bombsweeper.nes --chr --tiles 2 6   # CHR tiles as ASCII art
 ```
 
 Build, sim, and the self-play env all use repo-relative paths, so these work from a fresh
@@ -493,6 +495,8 @@ pipeline: **identify → look → disassemble → trace → verify.**
 | `tools/disasm.py` | disassemble | 6502 recursive-descent disassembler; opcode table derived from FCEUX's own `asm.cpp`, so mnemonics/modes match the emulator you verify on. Modes: clean skeleton, `--linear START,END` sweep, `--map` (entry points, call graph, PPU/APU touchpoints). |
 | `tools/memscan.py` | trace | Cheat-search-style RAM scan/watch on nesemu: `--scan V`, `--range LO,HI`, `--watch N` (diff RAM across frames). The fastest way to find lives/score/timers/entity state in an unknown ROM. |
 | `tools/nesdiag.py` | diagnose | Reusable NES diagnostic session — boot a ROM, run frames with per-frame input, then read zero-page / OAM / nametable / pixels from one object (`NesSession`). The replacement for hand-written diag scripts; used for RE *and* for verifying our own ROMs. |
+| `tools/ramtools.py` | hack | Live memory manipulation: cheat search (value search + refine by eq/ne/gt/lt/changed/unchanged/increased/decreased), **freeze** (force-write a byte every frame — infinite lives, frozen meters), watch, poke. The "change a game while it's playing" toolkit (FCEUX RAM Search/freeze + Cheat-Engine style). |
+| `tools/hexview.py` | look | NES-aware hex viewer: decodes the iNES header inline, hex+ASCII dump of any region, CHR tiles rendered as terminal ASCII art. |
 | `nesemu.py` | run | The fast deterministic sim — boots a ROM, exposes `bus.ram` / `bus.ppu.oam` / `bus.ppu.nt`, renders frames. The substrate memscan and the whole test rig run on. |
 | FCEUX (`emulator/`) | verify | Hardware-accurate ground truth. Lua probes (`re/probe_bs_*.lua`, `rom/build/probe_fceux_*.lua`) inject input + read live memory to settle what static analysis can't. |
 | `tools/cmpfb.py` `fbmap.py` `fbpeek.py` `capture_*.py` | forensics | Capture / compare / peek at rendered framebuffers (used heavily on EVE). |
@@ -704,8 +708,9 @@ mequanes/
 │   ├── src/                   assembly source for every game (platform, runner, eve, + harnesses)
 │   ├── build/                 built ROMs + FCEUX probes (.lua) + the trained agent net
 │   └── posterity/             every milestone snapshot (never deleted)
-├── tools/                     builder (mk.py), test sweep, disassembler, RE tools
-│                              (inesinfo / chrdump / memscan), + the self-play system
+├── tools/                     builder (mk.py), test sweep, disassembler, RE + debug tools
+│                              (nesdiag / ramtools / hexview / inesinfo / chrdump / memscan),
+│                              + the self-play system
 ├── emulator/                  FCEUX (vendored; our Lua-engine edits captured in docs/)
 ├── toolchain/                 cc65 assembler (vendored)
 ├── nesemu.py                  the fast deterministic NES sim the tests run on

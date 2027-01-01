@@ -170,6 +170,10 @@ BLINK:     .res 1     ; invincibility-frame countdown after a hit (0 = vulnerabl
 EXP_X:     .res 1     ; explosion screen X
 EXP_Y:     .res 1     ; explosion screen Y
 EXP_TIMER: .res 1     ; explosion countdown frames (0 = no burst active)
+; --- game: wave progression (APPENDED at END of ZEROPAGE) ---
+WAVE:      .res 1     ; current wave (starts at 1)
+WCTIMER:   .res 1     ; kills remaining until the next wave
+RESPAWN:   .res 1     ; respawn delay frames — shrinks each wave (floor 30)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -409,6 +413,12 @@ _border_right:
   lda #$00
   sta BLINK         ; vulnerable at start
   sta EXP_TIMER     ; no stray explosion at boot
+  lda #$01
+  sta WAVE          ; wave 1
+  lda #$05
+  sta WCTIMER       ; 5 kills per wave
+  lda #90
+  sta RESPAWN       ; respawn delay (shrinks each wave, floor 30)
   lda #32
   sta MTIMER
   sta MRELOAD
@@ -639,8 +649,7 @@ _wp_cxok:
   inc SCORE            ; ... and score a point
   jsr RenderScore      ; ... refresh the on-screen HUD
   jsr DifficultyUp     ; ... escalate the bomb threat
-  lda #90
-  sta ETIMER           ; ... respawn it in ~1.5s
+  jsr WaveTick         ; wave progression + wave-scaled respawn delay
   lda ENE_Xv           ; explosion at the target's spot ...
   sta EXP_X
   lda #ENE_Y
@@ -849,6 +858,34 @@ _du_bint:
 _du_done:
   rts
 
+; ---- WaveTick: called on every kill.  Counts kills toward the next wave; on
+;      wave-up it raises WAVE, shortens the respawn delay (floor 30 frames)
+;      and refreshes the wave HUD.  Finally sets ETIMER = RESPAWN, so the
+;      invader comes back faster as the waves climb. ----
+WaveTick:
+  dec WCTIMER
+  bne _wt_set
+  inc WAVE             ; every 5 kills -> next wave
+  lda #5
+  sta WCTIMER
+  lda RESPAWN
+  sec
+  sbc #10              ; respawn 10 frames sooner ...
+  bcs _wt_cmp
+  lda #30              ; (defensive underflow clamp)
+  jmp _wt_store
+_wt_cmp:
+  cmp #30
+  bcs _wt_store        ; >= 30: keep the new value
+  lda #30              ; < 30: clamp to the floor
+_wt_store:
+  sta RESPAWN
+  jsr RenderWave
+_wt_set:
+  lda RESPAWN
+  sta ETIMER
+  rts
+
 ; ---- RenderLives: draw LIVES as one digit at nametable $203C (row 1,
 ;      col 28, top-right).  Same discipline as RenderScore: digit tile,
 ;      scroll-latch restore (rule 9), preserves A/X/Y. ----
@@ -866,6 +903,70 @@ RenderLives:
   clc
   adc #TILE_DIG0
   sta PPUDATA            ; lives digit
+  lda SCROLL_X           ; rule 9: re-assert the scroll latch
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+  pla
+  tay
+  pla
+  tax
+  pla
+  rts
+
+; ---- RenderWave: draw WAVE as 3 digits at nametable $2022-$2024 (row 1,
+;      cols 2-4, top-left).  Same discipline as RenderScore: digit tiles,
+;      scroll-latch restore (rule 9), preserves A/X/Y. ----
+RenderWave:
+  pha
+  txa
+  pha
+  tya
+  pha
+  lda WAVE
+  sta TMP                ; TMP = running remainder
+  ldx #$00               ; X = hundreds
+_wv_h:
+  cpx #$03
+  beq _wv_hdone
+  lda TMP
+  cmp #100
+  bcc _wv_hdone
+  sec
+  sbc #100
+  sta TMP
+  inx
+  jmp _wv_h
+_wv_hdone:
+  ldy #$00               ; Y = tens
+_wv_t:
+  cpy #$0A
+  beq _wv_tdone
+  lda TMP
+  cmp #10
+  bcc _wv_tdone
+  sec
+  sbc #10
+  sta TMP
+  iny
+  jmp _wv_t
+_wv_tdone:               ; X = hundreds, Y = tens, TMP = ones
+  lda #$20
+  sta PPUADDR
+  lda #$22
+  sta PPUADDR            ; -> $2022 (row 1, col 2, top-left)
+  txa
+  clc
+  adc #TILE_DIG0
+  sta PPUDATA            ; hundreds
+  tya
+  clc
+  adc #TILE_DIG0
+  sta PPUDATA            ; tens (auto-increment)
+  lda TMP
+  clc
+  adc #TILE_DIG0
+  sta PPUDATA            ; ones (auto-increment)
   lda SCROLL_X           ; rule 9: re-assert the scroll latch
   sta PPUSCROLL
   lda SCROLL_Y
@@ -902,8 +1003,15 @@ RestartGame:
   lda #$00
   sta BLINK
   sta EXP_TIMER     ; no stray explosion on restart
+  lda #$01
+  sta WAVE          ; wave 1
+  lda #$05
+  sta WCTIMER       ; 5 kills per wave
+  lda #90
+  sta RESPAWN       ; respawn delay resets with the game
   jsr RenderScore
   jsr RenderLives
+  jsr RenderWave
   rts
 
 ; ---- RenderTitle: draw the title card — "DEFENDER" (row 12, cols 12-19) +

@@ -7,7 +7,11 @@ and **NEW 2027-01-01: DODGE `sweep_runner` (runnercheck pixel/render + test_runn
 **NEW 2027-01-01: `tools/sweep_all.py`** — whole-project one-command health check: builds + sweeps all
 five games, one combined verdict table, exit 0 only if every build AND sweep passes (`--only <game>` /
 `--list` / `--no-build` for bounded runs). The AI ROM maker pipeline's verification gate, and the fastest
-way to check a fresh clone on another machine.
+way to check a fresh clone on another machine. **Verified portable 2027-01-01: a fresh `git clone` of the
+committed state (32 MiB / 9313 files) builds + verifies green using ONLY the clone's own committed
+toolchain — `mk.py` resolves everything via `Path(__file__)`, zero machine-specific paths — so the repo
+truly works from another machine. Full 5-game `sweep_all` run also confirmed 5/5 GREEN (eve 29/29,
+defender 7/7, breakout 7/7, platform 2/2, runner 2/2).**
 `rom/build/runner.nes` = side-scrolling dodge runner, ZP map verified against the $0300-$030B probe
 mirrors; movement/clamps/streaming/dodge-score/speed-ramp/hit/invuln/game-over/win/end-reset all covered.
 `tools/runnercheck.py` fixed (was screenshotting the TITLE screen — now holds START to reach PLAY) and

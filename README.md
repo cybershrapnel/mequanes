@@ -52,6 +52,7 @@ python tools/inesinfo.py re/bombsweeper.nes    # identify a ROM: header + CRC/MD
 python tools/chrdump.py re/bombsweeper.nes     # dump its CHR graphics to a PNG sheet
 python tools/disasm.py re/bombsweeper.nes      # 6502 disassembly + call/PPU map
 python tools/memscan.py rom/build/defender.nes --watch 60   # scan live RAM
+python tools/nesdiag.py rom/build/defender.nes --frames 5 --oam --zp 0x1D   # inspect live state
 ```
 
 Build, sim, and the self-play env all use repo-relative paths, so these work from a fresh
@@ -491,6 +492,7 @@ pipeline: **identify → look → disassemble → trace → verify.**
 | `tools/chrdump.py` | look | Renders a ROM's CHR graphics (2bpp planar) to a PNG sprite sheet — see the sprites/tiles/font instead of reading hex. |
 | `tools/disasm.py` | disassemble | 6502 recursive-descent disassembler; opcode table derived from FCEUX's own `asm.cpp`, so mnemonics/modes match the emulator you verify on. Modes: clean skeleton, `--linear START,END` sweep, `--map` (entry points, call graph, PPU/APU touchpoints). |
 | `tools/memscan.py` | trace | Cheat-search-style RAM scan/watch on nesemu: `--scan V`, `--range LO,HI`, `--watch N` (diff RAM across frames). The fastest way to find lives/score/timers/entity state in an unknown ROM. |
+| `tools/nesdiag.py` | diagnose | Reusable NES diagnostic session — boot a ROM, run frames with per-frame input, then read zero-page / OAM / nametable / pixels from one object (`NesSession`). The replacement for hand-written diag scripts; used for RE *and* for verifying our own ROMs. |
 | `nesemu.py` | run | The fast deterministic sim — boots a ROM, exposes `bus.ram` / `bus.ppu.oam` / `bus.ppu.nt`, renders frames. The substrate memscan and the whole test rig run on. |
 | FCEUX (`emulator/`) | verify | Hardware-accurate ground truth. Lua probes (`re/probe_bs_*.lua`, `rom/build/probe_fceux_*.lua`) inject input + read live memory to settle what static analysis can't. |
 | `tools/cmpfb.py` `fbmap.py` `fbpeek.py` `capture_*.py` | forensics | Capture / compare / peek at rendered framebuffers (used heavily on EVE). |

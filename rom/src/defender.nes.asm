@@ -116,6 +116,8 @@ TILE_P       = $15
 TILE_S       = $16
 TILE_T       = $17
 TILE_A       = $18
+TILE_EXPLO   = $19    ; explosion burst frame A (enemy destroyed)
+TILE_EXPLO2  = $1A    ; explosion burst frame B (flicker partner)
 
 ; ---- enemy target fixed position (screen coords) ----
 ENE_X = 120
@@ -164,6 +166,10 @@ BTIMER:    .res 1     ; countdown to the next bomb-drop attempt
 BSPEED:    .res 1     ; bomb fall speed px/frame — rises with score
 BINT:      .res 1     ; bomb-drop interval frames — shrinks with score
 BLINK:     .res 1     ; invincibility-frame countdown after a hit (0 = vulnerable)
+; --- game: enemy-death explosion (APPENDED at END of ZEROPAGE) ---
+EXP_X:     .res 1     ; explosion screen X
+EXP_Y:     .res 1     ; explosion screen Y
+EXP_TIMER: .res 1     ; explosion countdown frames (0 = no burst active)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -402,6 +408,7 @@ _border_right:
   sta BINT          ; ... dropping every ~1.7s
   lda #$00
   sta BLINK         ; vulnerable at start
+  sta EXP_TIMER     ; no stray explosion at boot
   lda #32
   sta MTIMER
   sta MRELOAD
@@ -541,9 +548,29 @@ _wp_eshow:
   jmp _wp_bul
 _wp_dead:
   dec ETIMER
-  bne _wp_ehide
+  bne _wp_dexp          ; still respawning -> explosion or hide
   inc ENE_ON             ; timer expired -> respawn
   jmp _wp_eshow
+_wp_dexp:
+  lda EXP_TIMER
+  beq _wp_ehide          ; no burst active -> hide
+  dec EXP_TIMER
+  lda EXP_Y
+  sta $0208        ; explosion +0 = Y
+  lda EXP_TIMER
+  and #%00000010       ; flicker: swap burst frames every 2 ticks
+  bne _wp_dexp2
+  lda #TILE_EXPLO
+  jmp _wp_dexp3
+_wp_dexp2:
+  lda #TILE_EXPLO2
+_wp_dexp3:
+  sta $0209        ; +1 = tile
+  lda #%00000000
+  sta $020A        ; +2 = attr
+  lda EXP_X
+  sta $020B        ; +3 = X
+  jmp _wp_bul
 _wp_ehide:
   lda #$FF
   sta $0208        ; hide enemy (Y=$FF, sprites have no transparency)
@@ -614,6 +641,12 @@ _wp_cxok:
   jsr DifficultyUp     ; ... escalate the bomb threat
   lda #90
   sta ETIMER           ; ... respawn it in ~1.5s
+  lda ENE_Xv           ; explosion at the target's spot ...
+  sta EXP_X
+  lda #ENE_Y
+  sta EXP_Y
+  lda #14
+  sta EXP_TIMER        ; ... burst for ~14 frames
   jmp _wp_done
 _wp_bhide:
   lda #$FF
@@ -868,6 +901,7 @@ RestartGame:
   sta BINT
   lda #$00
   sta BLINK
+  sta EXP_TIMER     ; no stray explosion on restart
   jsr RenderScore
   jsr RenderLives
   rts
@@ -1174,6 +1208,17 @@ TITLE_PRESS:    .byte TILE_P,TILE_R,TILE_E,TILE_S,TILE_S,TILE_BLANK,TILE_S,TILE_
 ; letter A
   .byte $3E,$41,$41,$7F,$41,$41,$41,$00   ; plane0
   .byte $3E,$41,$41,$7F,$41,$41,$41,$00   ; plane1
+
+; tiles 25-26: enemy-death explosion — two bursts alternating for a flicker.
+;      plane0=plane1 -> color 3 = white sprite flash (sprite palette 0 color3).
+; tile 25 (TILE_EXPLO): big starburst
+;   X..XX..X  .X.XX.X.  ..XXXX..  ########  ########  ..XXXX..  .X.XX.X.  X..XX..X
+  .byte $99,$66, $3C,$FF, $FF,$3C, $66,$99   ; plane0
+  .byte $99,$66, $3C,$FF, $FF,$3C, $66,$99   ; plane1
+; tile 26 (TILE_EXPLO2): small burst
+;   ........  ..X..X..  .X.XX.X.  ..XXXX..  ..XXXX..  .X.XX.X.  ..X..X..  ........
+  .byte $00,$24, $66,$3C, $3C,$66, $24,$00   ; plane0
+  .byte $00,$24, $66,$3C, $3C,$66, $24,$00   ; plane1
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

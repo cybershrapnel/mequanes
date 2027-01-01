@@ -105,7 +105,7 @@ TILE_CHECKER = $01
 TILE_BLOCK   = $04     ; breakout: a brick (solid color-3 square)
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
-; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 24 used.
+; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 25 used.
 .segment "ZEROPAGE"
 FRAME:   .res 1       ; incremented once per NMI body (vblank)
 TMP:     .res 1       ; scratch lo
@@ -135,6 +135,7 @@ RMV_LO:    .res 1    ; breakout: low byte of the cell address to blank (hi is al
 LIVES:     .res 1    ; breakout v5: lives remaining (starts at 3)
 GAME_OVER: .res 1    ; breakout v5: 1 = out of lives, the MAIN loop freezes all game logic
 WIN:       .res 1    ; breakout v6: 1 = all 96 bricks cleared, the MAIN loop freezes (you win)
+HUD_DIRTY: .res 1    ; breakout v7: 1 = the NMI must re-draw the score HUD (vblank-safe)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -232,6 +233,9 @@ _zero_oam_src:
   lda #$00
   sta GAME_OVER            ; the game is running
   sta WIN                  ; and not yet won
+  sta SCORE                ; and no bricks broken yet
+  lda #$01
+  sta HUD_DIRTY            ; breakout v7: draw the score HUD on the first NMI
 
   ; ---- palette (rules 1 + 2) ----
   ; $3F00 = universal backdrop = black ($0F)
@@ -653,12 +657,45 @@ CheckBricks:
   eor #$01
   sta BALL_DIRY            ; bounce: flip the vertical direction
   inc SCORE
+  lda #$01
+  sta HUD_DIRTY            ; breakout v7: the score display must be re-drawn
   lda SCORE                ; breakout v6: all 96 bricks cleared?
   cmp #96
   bcc _cb_done             ; not yet -> keep playing
   lda #$01
   sta WIN                  ; yes -> you win (MAIN freezes next frame)
 _cb_done:
+  rts
+
+; ---- breakout v7: RenderScore ----
+; Draw SCORE as two digits (tens, ones) into nametable row 1, columns 15-16
+; ($202F / $2030).  SCORE is 0..96 so it always fits in two digits.  Called from
+; the NMI only (vblank), so the $2006/$2007 writes are T-latch safe.  A digit's
+; CHR tile is 5 + its value (tiles 5..14 are '0'..'9').  Clobbers A/TMP/TMP2.
+RenderScore:
+  lda #$00
+  sta TMP                  ; TMP = tens (how many times 10 fits into SCORE)
+  lda SCORE
+_rs_tens:
+  cmp #10
+  bcc _rs_ones             ; SCORE < 10 -> the remainder is just the ones digit
+  sbc #10                  ; peel off one ten
+  inc TMP
+  jmp _rs_tens
+_rs_ones:
+  sta TMP2                 ; TMP2 = ones digit
+  lda #$20
+  sta PPUADDR              ; point at nametable $20..
+  lda #$2F
+  sta PPUADDR              ; row 1, col 15 = $202F
+  lda TMP
+  clc
+  adc #5                   ; tile = 5 + tens
+  sta PPUDATA              ; draw tens (addr auto-increments to $2030)
+  lda TMP2
+  clc
+  adc #5                   ; tile = 5 + ones
+  sta PPUDATA              ; draw ones
   rts
 
 ; ---- write PAL_CYCLE[Y] to BG palette 0 color 1 ($3F01) ----
@@ -729,6 +766,15 @@ NMI:
   lda #$00
   sta REMOVE_PENDING
 _nmi_nobrick:
+  ; --- breakout v7: re-draw the score HUD if it changed (queued by CheckBricks) ---
+  ;     vblank-safe: these $2006/$2007 writes don't fight the T latch.  RenderScore
+  ;     only runs on a frame where the score actually changed.
+  lda HUD_DIRTY
+  beq _nmi_nohud
+  jsr RenderScore
+  lda #$00
+  sta HUD_DIRTY
+_nmi_nohud:
   ; --- pattern 13: sample the controller + compute just-pressed edges ---
   jsr ReadPad
   ; --- pattern 14: master timer fan-out ---
@@ -816,6 +862,61 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 ;   $7E = 01111110 -> bits 6..1 set = a 6px-wide run; rows 0 and 7 stay $00.
   .byte $00,$7E, $7E,$7E, $7E,$7E, $7E,$00
   .byte $00,$7E, $7E,$7E, $7E,$7E, $7E,$00
+
+; tiles 5-14: the digits 0-9 (a 5x7 font, color index 3) for the score HUD.
+;   plane0 = plane1 = the glyph row (shifted left 2) -> color index 3 (teal);
+;   the blank padding is color 0.  Row 7 is always blank.  A digit's tile index
+;   is 5 + its value (so '7' is tile 12).
+; tile 5: digit '0'
+  .byte $38,$38,$44,$44
+  .byte $44,$44,$44,$44
+  .byte $44,$44,$44,$44
+  .byte $38,$38,$00,$00
+; tile 6: digit '1'
+  .byte $10,$10,$30,$30
+  .byte $10,$10,$10,$10
+  .byte $10,$10,$10,$10
+  .byte $38,$38,$00,$00
+; tile 7: digit '2'
+  .byte $38,$38,$44,$44
+  .byte $04,$04,$08,$08
+  .byte $10,$10,$20,$20
+  .byte $7C,$7C,$00,$00
+; tile 8: digit '3'
+  .byte $38,$38,$44,$44
+  .byte $04,$04,$18,$18
+  .byte $04,$04,$44,$44
+  .byte $38,$38,$00,$00
+; tile 9: digit '4'
+  .byte $08,$08,$18,$18
+  .byte $28,$28,$48,$48
+  .byte $7C,$7C,$08,$08
+  .byte $08,$08,$00,$00
+; tile 10: digit '5'
+  .byte $7C,$7C,$40,$40
+  .byte $78,$78,$04,$04
+  .byte $04,$04,$44,$44
+  .byte $38,$38,$00,$00
+; tile 11: digit '6'
+  .byte $38,$38,$44,$44
+  .byte $40,$40,$78,$78
+  .byte $44,$44,$44,$44
+  .byte $38,$38,$00,$00
+; tile 12: digit '7'
+  .byte $7C,$7C,$04,$04
+  .byte $08,$08,$10,$10
+  .byte $10,$10,$10,$10
+  .byte $10,$10,$00,$00
+; tile 13: digit '8'
+  .byte $38,$38,$44,$44
+  .byte $44,$44,$38,$38
+  .byte $44,$44,$44,$44
+  .byte $38,$38,$00,$00
+; tile 14: digit '9'
+  .byte $38,$38,$44,$44
+  .byte $44,$44,$3C,$3C
+  .byte $04,$04,$44,$44
+  .byte $38,$38,$00,$00
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

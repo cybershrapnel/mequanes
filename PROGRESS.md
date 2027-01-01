@@ -1282,11 +1282,16 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
    MAIN loop freezes all game logic. A paddle catch never costs a life.
    v6 = WIN-state: SCORE counts broken bricks; when the 96th (last) brick falls SCORE hits 96
    and WIN (ZP $19) latches, freezing the MAIN loop — the game is won. Below the threshold,
-   breaking bricks never wins. (A visible score/lives/YOU-WIN HUD is the natural follow-up.)
+   breaking bricks never wins.
+   v7 = SCORE HUD: a 5x7 digit font (CHR tiles 5-14, '0'..'9', color index 3) is drawn by
+   RenderScore into nametable row 1 (cells $202F/$2030) as two digits. SCORE changes set
+   HUD_DIRTY; the NMI re-draws the digits during vblank, so the $2006/$2007 writes never fight
+   the T latch (rule 9) — the same vblank-safe pattern as brick blanking. Verified on FCEUX
+   vision ("00" at top center) + a nametable read-back test.
    Fixed two scaffold bugs the first sprite work exposed: PPUMASK left sprites OFF, and the
    unused-OAM $00-fill would draw tile-0 sprites at the top-left (now $FF/Y=255).
-   **Regression suite: `tools/sweep_breakout.py` (6 nesemu tests — paddle/ball/paddlebounce/
-   bricks/lives/win); run after ANY breakout change.** Posterity breakout_v2..v6.
-   Next: a visible score/lives/YOU-WIN HUD, or a third Defender invader.
+   **Regression suite: `tools/sweep_breakout.py` (7 nesemu tests — paddle/ball/paddlebounce/
+   bricks/lives/win/hud); run after ANY breakout change.** Posterity breakout_v2..v7.
+   Next: a third Defender invader, or TO THE TOP / DODGE (the last two unreached genres).
 Next candidates: breakout's bricks + score (paddle collision landed in v3), or a third Defender
 invader. `python tools/mk.py new <name>` scaffolds a new genre (template carries rule 10).

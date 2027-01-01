@@ -1,11 +1,12 @@
 # mequanes PROGRESS (persistent state — read this first after any session loss)
 
-Last updated: 2026-12-22 — **PLATFORMER COMPLETE (3 levels + STAGE interludes) + EVE BIG PROJECT STARTED (M0).**
+Last updated: 2027-01-01 — **ALL FIVE GAMES BUILT; platform (TO THE TOP) brought to regression parity.**
 `rom/build/platform.nes` = 3-level platformer, fully verified (nesemu sim 21/21, speedrun WIN@417,
-FCEUX title/game-over/level2/level3/interlude/WIN pixel-exact, sfx via sound.get()). **EVE** (the
-"go big" Zelda 2 × Ninja Gaiden action-adventure with the user's avatar) is now the active project:
-blueprint in **`EVE-DESIGN.md`**, scaffold `rom/src/eve.nes.asm` builds + boots (M0). See the EVE
-section below + the Platformer section further down.
+FCEUX title/game-over/level2/level3/interlude/WIN pixel-exact, sfx via sound.get()) + **NEW 2027-01-01:
+`tools/test_platform.py` (46 checks) + `tools/sweep_platform.py` (plat_sim + test_platform = 67 checks)**.
+Breakout is feature-complete v1–v7 (sweep_breakout 7/7); Defender v11 (sweep 7/7); EVE (sweep 29/29);
+DODGE (runner.nes) builds + runnercheck.py — its regression suite is the remaining parity gap.
+See the EVE section below + the Platformer section further down.
 Below: merge milestone, then RE + template + jingle sections.
 
 ## EVE — the big project (ACTIVE, M0 done 2026-12-22)
@@ -1252,6 +1253,10 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
 1. runner.nes "DODGE" is DONE (nesemu + FCEUX verified; wrap wedge fixed; difficulty ramp +
    camp fix + numeric score HUD + moving lanes + healthy RNG in).
 2. platform.nes "TO THE TOP" is DONE (nesemu 21/21 + speedrun WIN + FCEUX title/game/win verified).
+   **2027-01-01: regression parity** — added `tools/test_platform.py` (46 checks: boot/title, ZP
+   init-map proof, movement, jump arc, coin, enemy hit, stomp, pit death, game-over, flag→STAGE→
+   next level, WIN→title reset, no bad opcodes) + `tools/sweep_platform.py` (runs plat_sim 21/21 +
+   test_platform 46/46 = **67 checks**); run after ANY platform change.
 3. defender.nes "DEFENDER" is DONE through v11 (nesemu + FCEUX verified): title -> D-pad ship +
    A-fire -> two oscillating invaders -> carry-based collision -> death explosions -> wave
    progression -> bombs/lives/score/difficulty -> hit-polish blink -> GAME OVER card -> restart ->
@@ -1292,6 +1297,6 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
    unused-OAM $00-fill would draw tile-0 sprites at the top-left (now $FF/Y=255).
    **Regression suite: `tools/sweep_breakout.py` (7 nesemu tests — paddle/ball/paddlebounce/
    bricks/lives/win/hud); run after ANY breakout change.** Posterity breakout_v2..v7.
-   Next: a third Defender invader, or TO THE TOP / DODGE (the last two unreached genres).
-Next candidates: breakout's bricks + score (paddle collision landed in v3), or a third Defender
-invader. `python tools/mk.py new <name>` scaffolds a new genre (template carries rule 10).
+Next candidates: a **DODGE (runner.nes) regression suite** (the last game without one — closes
+parity), or a third Defender invader. All five genres are now built; `python tools/mk.py new <name>`
+scaffolds a sixth (template carries rule 10).

@@ -120,6 +120,19 @@
       </div>
     </div>
     <div class="panel">
+      <h2>6502 debugger</h2>
+      <div class="row" id="cpu-regs" style="font-family:ui-monospace,monospace">—</div>
+      <div class="row">
+        <button onclick="cpuStep()">Step ▸</button>
+        <button onclick="cpuRun()">Run 100</button>
+        <button onclick="cpuRunBp()">Run→BP</button>
+        <input id="bpaddr" size="7" placeholder="0x8005">
+        <button onclick="cpuBp()">+BP</button>
+        <span id="bp-list" class="mut"></span>
+      </div>
+      <pre class="hex" id="disasm" style="margin:8px 0 0;max-height:230px;overflow:auto"></pre>
+    </div>
+    <div class="panel">
       <h2>Memory</h2>
       <div class="row">
         <label>addr</label><input id="maddr" size="6" value="0x0000">
@@ -172,6 +185,25 @@ async function poke(){
   const r = await api("/api/poke", {addr:$("pa").value, val:$("pv").value});
   if(r.error) setStatus("ERROR "+r.error); refresh();
 }
+async function cpuStep(){ await api("/api/cpu/step", {}); refreshCpu(); }
+async function cpuRun(){ await api("/api/cpu/run", {steps:100}); refreshCpu(); }
+async function cpuRunBp(){ await api("/api/cpu/runbp", {}); refreshCpu(); }
+async function cpuBp(){
+  const r = await api("/api/cpu/bp", {addr:$("bpaddr").value});
+  if(r.error) setStatus("ERROR "+r.error); refreshCpu();
+}
+function hx(v){ return v.toString(16).toUpperCase().padStart(2,"0"); }
+function hx4(v){ return v.toString(16).toUpperCase().padStart(4,"0"); }
+async function refreshCpu(){
+  const st = await api("/api/cpu/state");
+  if(st.error) return;
+  $("cpu-regs").textContent = `A=$${hx(st.a)}  X=$${hx(st.x)}  Y=$${hx(st.y)}  SP=$${hx(st.sp)}  PC=$${hx4(st.pc)}  [${st.flags_str}]  steps=${st.steps}`;
+  const bp = await api("/api/cpu/bps");
+  $("bp-list").textContent = (bp.breakpoints&&bp.breakpoints.length) ? "BP: "+bp.breakpoints.join(" ") : "";
+  const dz = await api("/api/cpu/disasm?count=14");
+  if(dz.instructions) $("disasm").textContent = dz.instructions.map(i=>
+    `${i.addr===st.pc?">>":"  "} $${hx4(i.addr)}: ${i.text}`).join("\n");
+}
 async function loadMem(){
   const r = await api("/api/memory?addr="+encodeURIComponent($("maddr").value)+
                       "&len="+encodeURIComponent($("mlen").value));
@@ -220,6 +252,8 @@ async function refresh(){
       return `<div><span class="mut">${t}</span> <span class="tag">${e.action}</span> ${e.detail||""}</div>`;
     }).join("");
   }
+  // debugger
+  refreshCpu();
 }
 loadMem();
 setInterval(refresh, 700);

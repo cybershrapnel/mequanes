@@ -36,8 +36,8 @@ from nesdiag import NesSession
 class RamTools:
     """Live RAM manipulation on a running nesemu session."""
 
-    def __init__(self, rom):
-        self.s = NesSession(rom)
+    def __init__(self, rom, session=None):
+        self.s = session if session is not None else NesSession(rom)
         self.frozen = {}          # addr -> value, re-written every frame
         self.snap = None          # last snapshot (for changed/unchanged/...)
 

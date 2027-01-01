@@ -28,11 +28,14 @@ for _p in (_TOOLS, _REPO):
         sys.path.insert(0, _p)
 
 from ramtools import RamTools
+from cpu6502 import Cpu6502
+from nesdiag import NesSession
 
 INDEX = os.path.join(_HERE, "index.html")
 DEFAULT_ROM = os.path.join(_REPO, "rom", "build", "defender.nes")
 
 _rt = None                       # global RamTools session (shared UI + agent)
+_dbg = None                      # global Cpu6502 debugger (shares _rt.s session)
 _lock = threading.Lock()
 _log = []                        # action log: [{t, action, detail}]
 
@@ -127,13 +130,28 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"values": {"0x%04X" % a: _rt.s.zp(a) for a in addrs}})
                 elif p == "/api/log":
                     self._json({"log": _log[-60:]})
+                elif p == "/api/cpu/state":
+                    if _dbg is None:
+                        self._json({"error": "no session"}, 400); return
+                    self._json(_dbg.state())
+                elif p == "/api/cpu/bps":
+                    if _dbg is None:
+                        self._json({"error": "no session"}, 400); return
+                    self._json({"breakpoints": _dbg.bp_list()})
+                elif p == "/api/cpu/disasm":
+                    if _dbg is None:
+                        self._json({"error": "no session"}, 400); return
+                    addr = q.get("addr", [None])[0]
+                    cnt = int(q.get("count", ["12"])[0])
+                    a = int(addr, 0) if addr else None
+                    self._json({"instructions": _dbg.disasm(addr=a, count=cnt)})
                 else:
                     self._json({"error": "not found"}, 404)
         except Exception as e:
             self._json({"error": "%s: %s" % (type(e).__name__, e)}, 500)
 
     def do_POST(self):
-        global _rt
+        global _rt, _dbg
         u = urlparse(self.path)
         p = u.path
         b = self._body()
@@ -141,7 +159,9 @@ class Handler(BaseHTTPRequestHandler):
             with _lock:
                 if p == "/api/boot":
                     rom = b.get("rom") or DEFAULT_ROM
-                    _rt = RamTools(rom)
+                    ses = NesSession(rom)
+                    _rt = RamTools(rom, session=ses)
+                    _dbg = Cpu6502(rom, session=ses)
                     log("boot", os.path.basename(rom))
                     self._json({"ok": True, "rom": rom})
                 elif p == "/api/run":
@@ -174,6 +194,33 @@ class Handler(BaseHTTPRequestHandler):
                     v = _i(b["value"]); c = _rt.search(v)
                     log("search", "value=%d -> %d cand" % (v, len(c)))
                     self._json({"candidates": ["0x%04X" % x for x in c[:64]]})
+                elif p == "/api/cpu/step":
+                    if _dbg is None:
+                        self._json({"error": "no session"}, 400); return
+                    st = _dbg.step(); log("step", "PC=$%04X" % st["pc"])
+                    self._json(st)
+                elif p == "/api/cpu/run":
+                    if _dbg is None:
+                        self._json({"error": "no session"}, 400); return
+                    n = _i(b.get("steps", 100)); st = _dbg.run(n)
+                    log("run-cpu", "%d steps -> PC=$%04X" % (n, st["pc"]))
+                    self._json(st)
+                elif p == "/api/cpu/bp":
+                    if _dbg is None:
+                        self._json({"error": "no session"}, 400); return
+                    a = _i(b["addr"]); _dbg.set_bp(a); log("bp", "set 0x%04X" % a)
+                    self._json({"breakpoints": _dbg.bp_list()})
+                elif p == "/api/cpu/unbp":
+                    if _dbg is None:
+                        self._json({"error": "no session"}, 400); return
+                    a = _i(b["addr"]); _dbg.del_bp(a); log("bp", "del 0x%04X" % a)
+                    self._json({"breakpoints": _dbg.bp_list()})
+                elif p == "/api/cpu/runbp":
+                    if _dbg is None:
+                        self._json({"error": "no session"}, 400); return
+                    r = _dbg.run_until_bp()
+                    log("run-bp", "%d steps %s" % (r["steps"], "HIT" if r["hit"] else "max"))
+                    self._json(r)
                 else:
                     self._json({"error": "not found"}, 404)
         except Exception as e:

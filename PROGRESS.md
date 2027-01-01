@@ -1267,10 +1267,12 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
    nes-rom-dev skill are the authoritative living record for v1..v11.
 5. breakout.nes "BREAKOUT" (brick breaker) — NEW GAME, the fifth + a brand-new genre, IN
    PROGRESS (scaffolded from template v2): v1 = controllable paddle (D-pad, clamped 0..248),
-   v2 = ball (diagonal 1px/frame, bounces off all 4 walls — the Defender oscillation pattern).
-   Fixed two scaffold bugs the first sprite work exposed: PPUMASK left sprites OFF, and the
-   unused-OAM $00-fill would draw tile-0 sprites at the top-left (now $FF/Y=255). Tests:
-   test_breakout_paddle.py 6/6 + test_breakout_ball.py 4/4 (nesemu) + FCEUX block map.
-   Posterity breakout_v2. Next: paddle/ball collision, bricks, score, lives.
-Next candidates: breakout's game loop (paddle/ball collision, bricks, score) or a third Defender
+   v2 = ball (diagonal 1px/frame, bounces off all 4 walls — the Defender oscillation pattern),
+   v3 = paddle/ball collision (a descending ball overlapping the paddle bounces back up; a miss
+   falls through to the bottom-wall safety net). Fixed two scaffold bugs the first sprite work
+   exposed: PPUMASK left sprites OFF, and the unused-OAM $00-fill would draw tile-0 sprites at
+   the top-left (now $FF/Y=255). **Regression suite: `tools/sweep_breakout.py` (3 nesemu tests —
+   paddle/ball/paddlebounce); run after ANY breakout change.** Posterity breakout_v2..v3.
+   Next: bricks + score, then lives.
+Next candidates: breakout's bricks + score (paddle collision landed in v3), or a third Defender
 invader. `python tools/mk.py new <name>` scaffolds a new genre (template carries rule 10).

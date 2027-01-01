@@ -383,6 +383,7 @@ MAIN:
   ;            the NMI DMAs OAM every frame.
   jsr UpdatePaddle         ; breakout: move the paddle from PAD_STATE
   jsr MoveBall             ; breakout: move + bounce the ball
+  jsr PaddleBounce         ; breakout: the ball bounces off the paddle
   jmp MAIN
 
 ; ---- wait for start of vblank, then for its end ----
@@ -473,6 +474,33 @@ _mb_cmt:
   sta $0204                ; OAM shadow y (the NMI DMAs it)
   lda BALL_X
   sta $0207                ; OAM shadow x
+  rts
+
+; ---- breakout: the ball bounces off the paddle (the core Breakout interaction) ----
+; Only a DESCENDING ball is caught (BALL_DIRY=0 = down).  Trigger: the ball's
+; bottom reaches the paddle's top (BALL_Y >= 192) AND the 8px ball overlaps the
+; 8px paddle in X (|BALL_X - PADDLE_X| < 8).  A miss falls through to the bottom
+; wall (a safety net until lives land).  The +7 overlap math can't overflow:
+; X is clamped 0..248, so +7 stays <= 255.
+PaddleBounce:
+  lda BALL_DIRY
+  bne _pb_done             ; ascending — the paddle only catches descents
+  lda BALL_Y
+  cmp #192
+  bcc _pb_done             ; still above the paddle zone
+  clc
+  lda BALL_X
+  adc #7
+  cmp PADDLE_X
+  bcc _pb_done             ; ball entirely left of the paddle
+  clc
+  lda PADDLE_X
+  adc #7
+  cmp BALL_X
+  bcc _pb_done             ; paddle entirely left of the ball
+  lda #$01
+  sta BALL_DIRY            ; overlap while descending -> face up (bounce)
+_pb_done:
   rts
 
 ; ---- write PAL_CYCLE[Y] to BG palette 0 color 1 ($3F01) ----

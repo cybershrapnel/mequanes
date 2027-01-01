@@ -124,6 +124,10 @@ MTIMER:    .res 1     ; counts down each NMI body
 MRELOAD:   .res 1     ; reload value (set in RESET)
 COLORIDX:  .res 1     ; fan-out output: palette-cycle index (0-15)
 PADDLE_X:  .res 1     ; breakout: paddle X (mirrored into OAM shadow $0203)
+BALL_X:   .res 1     ; breakout: ball X position
+BALL_Y:   .res 1     ; breakout: ball Y position
+BALL_DIRX: .res 1    ; breakout: ball X direction (0=right 1=left)
+BALL_DIRY: .res 1    ; breakout: ball Y direction (0=down 1=up)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -176,9 +180,10 @@ RESET:
   lda #%00011110       ; BG + SPRITES on (bit4) + left columns — the paddle needs this
   sta PPUMASK_M        ; pattern 11: first NMI after cli turns rendering on
 
-  ; zero $0200-$02FF, then DMA it into OAM (all sprites off-screen)
+  ; fill $0200-$02FF with $FF, then DMA it into OAM (every unused sprite Y=255
+  ; = off-screen; a $00 fill would leave tile-0 sprites drawing at the top-left)
   ldx #$00
-  lda #$00
+  lda #$FF
 _zero_oam_src:
   sta $0200,x
   inx
@@ -198,6 +203,21 @@ _zero_oam_src:
   lda #120                 ; X: start centered
   sta $0203
   sta PADDLE_X             ; mirror into ZP for the move logic
+
+  ; ---- breakout: the ball = OAM sprite 1, starts upper-center, drifts down-right ----
+  lda #60                  ; Y start
+  sta $0204                ; OAM y
+  sta BALL_Y
+  lda #3                   ; tile 3 = the ball
+  sta $0205
+  lda #$00                 ; attr: sprite palette 0
+  sta $0206
+  lda #120                 ; X start
+  sta $0207                ; OAM x
+  sta BALL_X
+  lda #$00
+  sta BALL_DIRX            ; 0 = right
+  sta BALL_DIRY            ; 0 = down
 
   ; ---- palette (rules 1 + 2) ----
   ; $3F00 = universal backdrop = black ($0F)
@@ -362,6 +382,7 @@ MAIN:
   ;            (pattern 11); nametable/OAM-shadow data prep is fine here —
   ;            the NMI DMAs OAM every frame.
   jsr UpdatePaddle         ; breakout: move the paddle from PAD_STATE
+  jsr MoveBall             ; breakout: move + bounce the ball
   jmp MAIN
 
 ; ---- wait for start of vblank, then for its end ----
@@ -401,6 +422,57 @@ _up_store:
   sta PADDLE_X
   sta $0203                ; OAM shadow X
 _up_done:
+  rts
+
+; ---- breakout: move the ball, bounce off the 4 walls (direction flags) ----
+; BALL_DIRX: 0=right 1=left.  BALL_DIRY: 0=down 1=up.  1px/frame.
+; Bounds keep the 8px ball on screen: X 0..247, Y 0..231.  On a wall hit the
+; direction flips (the ball pauses 1 frame at the wall, then reverses).
+MoveBall:
+  ; --- X axis ---
+  lda BALL_DIRX
+  bne _mb_xl
+_mb_xr:
+  lda BALL_X
+  cmp #247
+  bcc _mb_xrm
+  inc BALL_DIRX            ; right wall -> face left
+  jmp _mb_y
+_mb_xrm:
+  inc BALL_X
+  jmp _mb_y
+_mb_xl:
+  lda BALL_X
+  beq _mb_xlf
+  dec BALL_X
+  jmp _mb_y
+_mb_xlf:
+  dec BALL_DIRX            ; left wall -> face right
+_mb_y:
+  ; --- Y axis ---
+  lda BALL_DIRY
+  bne _mb_yu
+_mb_yd:
+  lda BALL_Y
+  cmp #231
+  bcc _mb_ydm
+  inc BALL_DIRY            ; bottom wall -> face up
+  jmp _mb_cmt
+_mb_ydm:
+  inc BALL_Y
+  jmp _mb_cmt
+_mb_yu:
+  lda BALL_Y
+  beq _mb_yuf
+  dec BALL_Y
+  jmp _mb_cmt
+_mb_yuf:
+  dec BALL_DIRY            ; top wall -> face down
+_mb_cmt:
+  lda BALL_Y
+  sta $0204                ; OAM shadow y (the NMI DMAs it)
+  lda BALL_X
+  sta $0207                ; OAM shadow x
   rts
 
 ; ---- write PAL_CYCLE[Y] to BG palette 0 color 1 ($3F01) ----
@@ -531,6 +603,10 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 
 ; tile 2: the paddle (solid color-1 bar: plane0 all on, plane1 all off)
   .byte $FF,$FF, $FF,$FF, $FF,$FF, $FF,$FF
+  .byte $00,$00, $00,$00, $00,$00, $00,$00
+
+; tile 3: the ball (color-1 disc: plane0 = the rounded rows, plane1 off)
+  .byte $3C,$7E, $FF,$FF, $FF,$FF, $7E,$3C
   .byte $00,$00, $00,$00, $00,$00, $00,$00
 
 ; ============================================================================

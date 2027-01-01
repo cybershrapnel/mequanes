@@ -9,7 +9,7 @@
 
 Everything here was built by an AI (Hermes) driving a real 6502 toolchain and verified on
 two emulators — a fast deterministic simulator (`nesemu.py`) and FCEUX (hardware-accurate
-PPU). The result: **three complete games + a test-ROM suite + a self-play AI that both
+PPU). The result: **four complete games + a test-ROM suite + a self-play AI that both
 plays the games and finds their bugs.**
 
 ---
@@ -418,7 +418,7 @@ reach** — exactly the kind of bug an AI ROM maker's own testing has to catch.
 
 ## Part VII — The games, case study by case study
 
-Three complete games + a test-ROM suite, all in assembly, all verified on both emulators.
+Four complete games + a test-ROM suite, all in assembly, all verified on both emulators.
 
 ### 🧗 TO THE TOP (`platform.nes`) — the platformer
 
@@ -444,6 +444,29 @@ game-over, win jingle). **The lessons it taught:**
   the output (`out = R ^ (R>>3)`).
 - **Numeric HUDs: incremental odometer over per-frame division** (carry-chain digits, leading-
   zero blanking).
+
+### 👾 DEFENDER (`defender.nes`) — the arcade shooter
+
+A complete arcade shooter (Space Invaders × Defender), built incrementally from the template —
+v1→v9, each feature layered on **without touching the previous one**, so nothing ever regressed.
+**What it does:** checker-bordered title card (PRESS START) → a D-pad ship that fires on A →
+**two invaders oscillating on separate rows** → carry-based bullet collision → **flickering
+death explosions** → a bomb-dropping invader → a lives/score/wave HUD → **wave progression**
+(every 5 kills the wave rises and the invaders respawn faster, down to a 30-frame floor) →
+difficulty scaling (bombs fall faster and more often as score climbs) → an invincibility blink
+after a hit → a **GAME OVER card** (GAME OVER / PRESS A) → restart. **The lessons it taught:**
+- **Per-entity timers must be independent.** One shared respawn timer meant killing invader 2
+  clobbered invader 1's countdown; the fix was per-enemy timers set in each collision handler
+  (`ETIMER` / `E2_RT`), with the wave tick only advancing the wave counter.
+- **Branch range is a hard constraint.** Growing a routine pushes its far `beq/bcc/bcs` past
+  ±127 — far exits become absolute `jmp` (the assembler catches the rest at build time).
+- **FCEUX Lua wants UPPERCASE button names** (`{A=true}`; `{a=true}` silently no-ops) — pinned
+  down with `probe_input.lua`, now baked into the probe discipline in Part V.
+
+**Verified:** nesemu pixel/OAM/nametable diagnostics for every mechanic, plus FCEUX gameplay
+probes (`probe_defender_play.lua`, `probe_gameover.lua`) confirming the finished game renders
+clean on the accurate emulator. Snapshots `defender_v1..v9` are kept in `rom/posterity/`. Like
+EVE, it's one example of the AI ROM maker working — not the project's purpose.
 
 ### 🩸 EVE (`eve.nes`) — the big one (one game of several)
 
@@ -740,6 +763,7 @@ mequanes/
 | `eve_m17_stagegoal_2026-12-30.nes` | Treasure becomes the stage goal (touch → clear) |
 | `eve_touchfix_2026-12-30.nes` | **Current** — fixed the 8-bit touch-exploit the AI discovered |
 | `platform_v1.nes` | The "TO THE TOP" platformer |
+| `defender_v1..v9.nes` | The 👾 DEFENDER arcade shooter — built incrementally v1→v9 (ship → weapon → invader → explosion → waves → game-over card); v9 is current |
 
 ### Documentation map
 

@@ -46,6 +46,12 @@ python tools/mk.py all mygame          # build + check + fceu in one shot
 python tools/sweep_eve.py              # the 29-test regression suite
 python tools/test_eve_autopilot.py     # heuristic AI playtester clears the full stage
 python tools/eve_agent.py 25           # train the neural agent (25 generations)
+
+# reverse-engineering lab (Part VIII)
+python tools/inesinfo.py re/bombsweeper.nes    # identify a ROM: header + CRC/MD5/SHA1
+python tools/chrdump.py re/bombsweeper.nes     # dump its CHR graphics to a PNG sheet
+python tools/disasm.py re/bombsweeper.nes      # 6502 disassembly + call/PPU map
+python tools/memscan.py rom/build/defender.nes --watch 60   # scan live RAM
 ```
 
 Build, sim, and the self-play env all use repo-relative paths, so these work from a fresh
@@ -457,25 +463,171 @@ foundation everything else stands on.
 
 ### 🔬 Reverse-engineering reference (`re/`)
 
-`re/bombsweeper.nes` + `bombsweeper_disasm.asm` + `re/RE-NOTES.md` — the reverse-engineering
-workspace for a public-domain NES title (BombSweeper), studied to steal engine patterns.
+`re/` is the reverse-engineering lab: a complete teardown of a public-domain NES title
+(BombSweeper, by SnowBro) — the ROM, its disassembly, memory map, framebuffer captures, FCEUX
+runtime probes, and the full write-up in `re/RE-NOTES.md`. It was studied to steal engine
+patterns (NMI-single-writer PPU, table-driven states, master-timer fan-out, deferred loads,
+the data-driven bytecode event engine) that are now baked into our template. **Part VIII is
+the full methodology, toolchain, and case study.**
 
 ---
 
 ## Part VIII — Reverse-engineering real ROMs
 
-`tools/disasm.py` is a 6502 recursive-descent disassembler for iNES ROMs (opcode table derived
-from FCEUX's own `emulator/src/asm.cpp`). The methodology (full write-up in the skill's
-`references/reverse-engineering.md`):
+Learning to *build* ROMs is half the education; the other half is learning to *read* them.
+Real console code is nothing like the clean template in `rom/src/` — it's dense, it reuses
+every byte, and the interesting logic hides in tables and pointer indirection. This part is
+the reverse-engineering lab: the tools, the methodology, and a full worked case study (a
+public-domain NES title taken apart down to its bytecode event engine).
 
-**boot-verify on FCEUX → clean-skeleton disassembly → vectors/reset/NMI → main loop + dispatch
-→ linear-sweep suspicious "data" → decode tables computationally → settle open questions with
-runtime probes → write it down while tracing.**
+### The RE toolchain
 
-**Patterns worth stealing** (all verified in BombSweeper's disassembly, all now in our
-template): NMI-single-writer PPU; input-in-NMI + edge detect; table-driven states (2-byte
-handler table + stack trampoline); master timer fan-out; deferred heavy loads; data-driven
-bytecode event engines.
+Every tool below lives in the repo and runs on Python 3. Together they cover the whole RE
+pipeline: **identify → look → disassemble → trace → verify.**
+
+| Tool | Stage | What it does |
+|---|---|---|
+| `tools/inesinfo.py` | identify | Decodes the iNES header (mapper, mirroring, PRG/CHR sizes, battery/trainer/four-screen flags) + prints CRC32 (file/PRG/CHR), MD5, SHA1 — match a ROM against Zero/No-Intro/Redump or diff two copies. |
+| `tools/chrdump.py` | look | Renders a ROM's CHR graphics (2bpp planar) to a PNG sprite sheet — see the sprites/tiles/font instead of reading hex. |
+| `tools/disasm.py` | disassemble | 6502 recursive-descent disassembler; opcode table derived from FCEUX's own `asm.cpp`, so mnemonics/modes match the emulator you verify on. Modes: clean skeleton, `--linear START,END` sweep, `--map` (entry points, call graph, PPU/APU touchpoints). |
+| `tools/memscan.py` | trace | Cheat-search-style RAM scan/watch on nesemu: `--scan V`, `--range LO,HI`, `--watch N` (diff RAM across frames). The fastest way to find lives/score/timers/entity state in an unknown ROM. |
+| `nesemu.py` | run | The fast deterministic sim — boots a ROM, exposes `bus.ram` / `bus.ppu.oam` / `bus.ppu.nt`, renders frames. The substrate memscan and the whole test rig run on. |
+| FCEUX (`emulator/`) | verify | Hardware-accurate ground truth. Lua probes (`re/probe_bs_*.lua`, `rom/build/probe_fceux_*.lua`) inject input + read live memory to settle what static analysis can't. |
+| `tools/cmpfb.py` `fbmap.py` `fbpeek.py` `capture_*.py` | forensics | Capture / compare / peek at rendered framebuffers (used heavily on EVE). |
+| `tools/pngpeek.py` `pxdump.py` `raw2png.py` | images | Dump / convert / inspect PNG + raw framebuffer captures. |
+
+### The three RE tools, in action
+
+Built for this repo; they're the backbone of the workflow below.
+
+**`inesinfo.py` — know what you have.** The first step of any RE job. On `re/bombsweeper.nes`:
+
+```
+$ python tools/inesinfo.py re/bombsweeper.nes
+File:          bombsweeper.nes (24592 bytes)
+PRG ROM:       1 x 16 KiB = 16384 bytes
+CHR ROM:       1 x  8 KiB = 8192 bytes
+Mapper:        0
+Mirroring:     horizontal
+Battery/SAVE:  no
+CRC32 (file):  E667858D
+MD5:           176b18a259ad4529e6057d3f0cb88759
+```
+
+That MD5 is the one the PD archives list — confirmation you hold the identical copy before
+spending an hour tracing it (it's also the md5 recorded in `re/RE-NOTES.md`).
+
+**`chrdump.py` — see the graphics.** CHR is 2bpp planar: each 8×8 tile is 16 bytes (plane0
+rows, then plane1 rows; `colour = p0bit | (p1bit << 1)`). chrdump renders every tile to one
+PNG sprite sheet:
+
+```
+$ python tools/chrdump.py re/bombsweeper.nes -o bs_chr.png --cols 16
+```
+
+Instantly you can see the title art, the sprites, the font — no hex squinting.
+
+**`memscan.py` — find the data.** Boot a ROM, run it, scan RAM. On Defender's title screen,
+`--watch 60` catches exactly the NMI-driven counters ticking:
+
+```
+$ python tools/memscan.py rom/build/defender.nes --watch 60
+RAM changed over 60 frame(s): 4 byte(s)
+  $0002: $03 -> $3F     (FRAME — the NMI frame counter)
+  $000C: $1D -> $01     (MTIMER)
+  $000E: $00 -> $01     (COLORIDX)
+  $01FC: $F0 -> $ED     (stack — the main loop running)
+```
+
+That's how you locate a game's lives/score/timer/entity state in an unknown ROM: watch what
+changes, then `--scan` the value you care about.
+
+### The methodology
+
+The full annotated write-up lives in the `nes-rom-dev` skill's
+`references/reverse-engineering.md`; the short version, in the order it's actually done:
+
+1. **Identify** (`inesinfo`) — mapper, sizes, hashes; match against a ROM database.
+2. **Boot-verify on FCEUX** — does it run? Where's the title? (Lua probe + frame counter.)
+3. **Look** (`chrdump`) — see the graphics so you know what you're reading.
+4. **Clean-skeleton disassembly** (`disasm`) — a first pass that refuses to guess data, so
+   code and data don't blur together.
+5. **Vectors → reset → NMI** — every ROM's skeleton: reset entry, NMI (all per-frame
+   presentation work), IRQ.
+6. **Main loop + dispatch** — find the heartbeat (busy-wait + timer tick + state dispatch)
+   and the state machine.
+7. **Linear-sweep suspicious "data"** (`disasm --linear`) — regions recursive descent skipped
+   (jump tables, self-modifying code, compressed data).
+8. **Decode tables computationally** — pointer tables, entity tables, bytecode: read them as
+   data, verify against runtime.
+9. **Settle open questions with runtime probes** (`memscan` + FCEUX Lua) — inject input,
+   watch memory, confirm what static analysis predicts.
+10. **Write it down while tracing** — `re/RE-NOTES.md` is the model: every region, lesson,
+    and open question captured as you go.
+
+### Case study: BombSweeper (SnowBro, PD)
+
+`re/` is a complete teardown of a public-domain NES title, studied to steal engine patterns.
+Full notes in [`re/RE-NOTES.md`](re/RE-NOTES.md); the highlights:
+
+**The engine in one paragraph:** a table-driven state machine runs in the main loop (busy-wait
+delay → master-timer tick → dispatch to the handler for the current state via a 2-byte entry
+table + stack trampoline). The NMI does all presentation every frame: OAM DMA from the $0200
+shadow, controller sampling with edge detection, scroll/PPU writes from zero-page state, and a
+deferred "level dirty" unpack + entity tick.
+
+**What was decoded:**
+- **State dispatch** — a 16-entry, 2-byte handler table at $8AA2, read relative to the
+  trampoline's return address; entries store mirror-space (target−1). Cracking that "off-by-one"
+  encoding unlocked the whole state machine.
+- **Master-timer fan-out** — one tick (÷5 frames) drives 8 independent entity timers ($15–$1C):
+  cheap animation without per-entity frame counters.
+- **Level-load + bytecode event engine** — levels are 8-byte records (script pointers + frame
+  divisors + a payload blob) unpacked into $0700 work RAM; one interpreter runs all levels via
+  opcodes (repeat/loop/jump). **99 levels = 99 data records, zero code changes.** Sound is
+  another scripted blob (note bytes → APU pulse 1). This is how console games ship cutscenes
+  on cartridge.
+- **NMI-single-writer PPU** — all $2000–$2007 writes happen in the NMI from ZP state; the main
+  loop never touches PPU registers for presentation. The T-latch race becomes impossible by
+  construction.
+
+**Runtime-verified** (`probe_bs_runtime/level/play.lua`): the `$07` NMI gate is a frame-pacing
+guard; the `$CB` level-dirty flag lifecycle; the state machine live (attract → gameplay on
+Start); the `$0700` work area changing during play; SELECT+START = a deliberate explosion
+(state 11) — the readme trick, confirmed.
+
+**Patterns worth stealing** (all verified in the disassembly, all now in our template):
+NMI-single-writer PPU; input-in-NMI + edge detect; table-driven states; master-timer fan-out;
+deferred heavy loads via dirty flag; ZP-mirrored PPU registers; data-driven bytecode engines.
+
+### The `re/` workspace
+
+```
+re/
+├── RE-NOTES.md               the full BombSweeper teardown (the model RE doc)
+├── bombsweeper.nes           the ROM under study (PD, mapper 0)
+├── bombsweeper_disasm.asm    the disassembly output
+├── bombsweeper_map.txt       entry points / call graph / PPU-APU touchpoints
+├── lin_*.asm                 linear-sweep disassembly of suspected-data regions
+├── fb_bs_f180/.f270.raw      framebuffer captures (title / in-game)
+├── probe_bs_*.lua/.txt       FCEUX runtime probes (boot / level / play / runtime)
+├── bs_zophar.bin             the ROM as fetched from Zophar's PD collection
+└── *.html, retropie_meta.json  the PD source + metadata pages it came from
+```
+
+### RE a new ROM, start to finish
+
+```bash
+python tools/inesinfo.py mystery.nes                       # 1. what is it?
+python tools/chrdump.py mystery.nes -o mystery_chr.png     # 2. see the graphics
+python tools/disasm.py mystery.nes -o mystery.asm --map    # 3. disassemble + map
+#    read vectors/reset/NMI, find the main loop + state dispatch
+python tools/memscan.py mystery.nes --watch 300            # 4. what does RAM do?
+python tools/memscan.py mystery.nes --scan 3               # 5. find the lives counter
+#    ... then FCEUX Lua probes to inject input + confirm live behavior
+```
+
+Write every finding down as you go — `re/RE-NOTES.md` is the template.
 
 ---
 
@@ -550,7 +702,8 @@ mequanes/
 │   ├── src/                   assembly source for every game (platform, runner, eve, + harnesses)
 │   ├── build/                 built ROMs + FCEUX probes (.lua) + the trained agent net
 │   └── posterity/             every milestone snapshot (never deleted)
-├── tools/                     builder (mk.py), test sweep, disassembler, + the self-play system
+├── tools/                     builder (mk.py), test sweep, disassembler, RE tools
+│                              (inesinfo / chrdump / memscan), + the self-play system
 ├── emulator/                  FCEUX (vendored; our Lua-engine edits captured in docs/)
 ├── toolchain/                 cc65 assembler (vendored)
 ├── nesemu.py                  the fast deterministic NES sim the tests run on

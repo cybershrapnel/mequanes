@@ -1269,16 +1269,21 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
    PROGRESS (scaffolded from template v2): v1 = controllable paddle (D-pad, clamped 0..248),
    v2 = ball (diagonal 1px/frame, bounces off all 4 walls — the Defender oscillation pattern),
    v3 = paddle/ball collision (a descending ball overlapping the paddle bounces back up; a miss
-   falls through to the bottom-wall safety net), v4 = BRICK WALL + score. Wall = rows 3-6 x cols
+   fell through to the bottom-wall safety net — v5 turned the bottom into a real miss), v4 = BRICK
+   WALL + score. Wall = rows 3-6 x cols
    4-27 (96 bricks) drawn as BG tile 4; collision uses a RAM array at $0300 as the source of
    truth (NOT the nametable — reading it mid-frame would fight the T latch, rule 9). The main
    loop flips the array byte + queues a blank; the NMI performs the $2006/$2007 write during
    vblank and increments SCORE. Brick tile 4 is a 6x6 color-3 block with a 1px transparent border
    so adjacent bricks read as separate (a solid 8x8 fused into one bar — caught by FCEUX vision).
+   v5 = LIVES + game-over: the bottom wall is no longer a bounce — a descending ball that reaches
+   the floor (BALL_Y >= 231) without the paddle catching it is a MISS, LIVES (ZP $17, starts at 3)
+   decrements and the ball respawns upper-center; at 0 lives GAME_OVER (ZP $18) latches and the
+   MAIN loop freezes all game logic. A paddle catch never costs a life.
    Fixed two scaffold bugs the first sprite work exposed: PPUMASK left sprites OFF, and the
    unused-OAM $00-fill would draw tile-0 sprites at the top-left (now $FF/Y=255).
-   **Regression suite: `tools/sweep_breakout.py` (4 nesemu tests — paddle/ball/paddlebounce/
-   bricks); run after ANY breakout change.** Posterity breakout_v2..v4.
-   Next: lives + win-state, or a third Defender invader.
+   **Regression suite: `tools/sweep_breakout.py` (5 nesemu tests — paddle/ball/paddlebounce/
+   bricks/lives); run after ANY breakout change.** Posterity breakout_v2..v5.
+   Next: win-state (clear all 96 bricks), or a third Defender invader.
 Next candidates: breakout's bricks + score (paddle collision landed in v3), or a third Defender
 invader. `python tools/mk.py new <name>` scaffolds a new genre (template carries rule 10).

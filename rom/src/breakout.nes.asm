@@ -105,7 +105,7 @@ TILE_CHECKER = $01
 TILE_BLOCK   = $04     ; breakout: a brick (solid color-3 square)
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
-; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 21 used.
+; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 23 used.
 .segment "ZEROPAGE"
 FRAME:   .res 1       ; incremented once per NMI body (vblank)
 TMP:     .res 1       ; scratch lo
@@ -132,6 +132,8 @@ BALL_DIRY: .res 1    ; breakout: ball Y direction (0=down 1=up)
 SCORE:     .res 1    ; breakout: bricks broken (HUD display lands in a later step)
 REMOVE_PENDING: .res 1 ; breakout: 1 = the NMI must blank a broken brick's cell
 RMV_LO:    .res 1    ; breakout: low byte of the cell address to blank (hi is always $20)
+LIVES:     .res 1    ; breakout v5: lives remaining (starts at 3)
+GAME_OVER: .res 1    ; breakout v5: 1 = out of lives, the MAIN loop freezes all game logic
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -222,6 +224,12 @@ _zero_oam_src:
   lda #$00
   sta BALL_DIRX            ; 0 = right
   sta BALL_DIRY            ; 0 = down
+
+  ; ---- breakout v5: lives + game-over state ----
+  lda #3
+  sta LIVES                ; 3 lives to start
+  lda #$00
+  sta GAME_OVER            ; the game is running
 
   ; ---- palette (rules 1 + 2) ----
   ; $3F00 = universal backdrop = black ($0F)
@@ -442,10 +450,13 @@ MAIN:
   ;   PPU:     write PPUCTRL_M/PPUMASK_M/SCROLL_X/Y and the NMI applies them
   ;            (pattern 11); nametable/OAM-shadow data prep is fine here —
   ;            the NMI DMAs OAM every frame.
+  lda GAME_OVER            ; breakout v5: out of lives -> freeze all game logic
+  bne _main_frozen
   jsr UpdatePaddle         ; breakout: move the paddle from PAD_STATE
   jsr MoveBall             ; breakout: move + bounce the ball
   jsr PaddleBounce         ; breakout: the ball bounces off the paddle
   jsr CheckBricks          ; breakout: the ball breaks bricks
+_main_frozen:
   jmp MAIN
 
 ; ---- wait for start of vblank, then for its end ----
@@ -519,7 +530,7 @@ _mb_yd:
   lda BALL_Y
   cmp #231
   bcc _mb_ydm
-  inc BALL_DIRY            ; bottom wall -> face up
+  jsr HandleMiss           ; breakout v5: the ball hit the floor -> a MISS (lose a life)
   jmp _mb_cmt
 _mb_ydm:
   inc BALL_Y
@@ -563,6 +574,27 @@ PaddleBounce:
   lda #$01
   sta BALL_DIRY            ; overlap while descending -> face up (bounce)
 _pb_done:
+  rts
+
+; ---- breakout v5: the ball hit the floor = a MISS (lose a life) ----
+; Called from MoveBall when a descending ball reaches the bottom (BALL_Y >= 231).
+; Decrement LIVES; if any remain, respawn the ball at the start (upper-center,
+; down-right).  At zero lives, set GAME_OVER — the MAIN loop then freezes all
+; game logic (the ball stays put).  Only touches ZP, so no PPU/T-latch concern.
+HandleMiss:
+  dec LIVES
+  bne _hm_respawn          ; still has lives -> respawn
+  lda #$01
+  sta GAME_OVER            ; out of lives -> game over (MAIN freezes)
+  rts
+_hm_respawn:
+  lda #60
+  sta BALL_Y               ; respawn upper-center
+  lda #120
+  sta BALL_X
+  lda #$00
+  sta BALL_DIRX            ; down-right again
+  sta BALL_DIRY
   rts
 
 ; ---- breakout: the ball breaks bricks (the goal of the game) ----

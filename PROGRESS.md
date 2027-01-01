@@ -1280,10 +1280,13 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
    the floor (BALL_Y >= 231) without the paddle catching it is a MISS, LIVES (ZP $17, starts at 3)
    decrements and the ball respawns upper-center; at 0 lives GAME_OVER (ZP $18) latches and the
    MAIN loop freezes all game logic. A paddle catch never costs a life.
+   v6 = WIN-state: SCORE counts broken bricks; when the 96th (last) brick falls SCORE hits 96
+   and WIN (ZP $19) latches, freezing the MAIN loop — the game is won. Below the threshold,
+   breaking bricks never wins. (A visible score/lives/YOU-WIN HUD is the natural follow-up.)
    Fixed two scaffold bugs the first sprite work exposed: PPUMASK left sprites OFF, and the
    unused-OAM $00-fill would draw tile-0 sprites at the top-left (now $FF/Y=255).
-   **Regression suite: `tools/sweep_breakout.py` (5 nesemu tests — paddle/ball/paddlebounce/
-   bricks/lives); run after ANY breakout change.** Posterity breakout_v2..v5.
-   Next: win-state (clear all 96 bricks), or a third Defender invader.
+   **Regression suite: `tools/sweep_breakout.py` (6 nesemu tests — paddle/ball/paddlebounce/
+   bricks/lives/win); run after ANY breakout change.** Posterity breakout_v2..v6.
+   Next: a visible score/lives/YOU-WIN HUD, or a third Defender invader.
 Next candidates: breakout's bricks + score (paddle collision landed in v3), or a third Defender
 invader. `python tools/mk.py new <name>` scaffolds a new genre (template carries rule 10).

@@ -105,7 +105,7 @@ TILE_CHECKER = $01
 TILE_BLOCK   = $04     ; breakout: a brick (solid color-3 square)
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
-; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 23 used.
+; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 24 used.
 .segment "ZEROPAGE"
 FRAME:   .res 1       ; incremented once per NMI body (vblank)
 TMP:     .res 1       ; scratch lo
@@ -134,6 +134,7 @@ REMOVE_PENDING: .res 1 ; breakout: 1 = the NMI must blank a broken brick's cell
 RMV_LO:    .res 1    ; breakout: low byte of the cell address to blank (hi is always $20)
 LIVES:     .res 1    ; breakout v5: lives remaining (starts at 3)
 GAME_OVER: .res 1    ; breakout v5: 1 = out of lives, the MAIN loop freezes all game logic
+WIN:       .res 1    ; breakout v6: 1 = all 96 bricks cleared, the MAIN loop freezes (you win)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -230,6 +231,7 @@ _zero_oam_src:
   sta LIVES                ; 3 lives to start
   lda #$00
   sta GAME_OVER            ; the game is running
+  sta WIN                  ; and not yet won
 
   ; ---- palette (rules 1 + 2) ----
   ; $3F00 = universal backdrop = black ($0F)
@@ -452,6 +454,8 @@ MAIN:
   ;            the NMI DMAs OAM every frame.
   lda GAME_OVER            ; breakout v5: out of lives -> freeze all game logic
   bne _main_frozen
+  lda WIN                  ; breakout v6: all bricks cleared -> freeze (you win)
+  bne _main_frozen
   jsr UpdatePaddle         ; breakout: move the paddle from PAD_STATE
   jsr MoveBall             ; breakout: move + bounce the ball
   jsr PaddleBounce         ; breakout: the ball bounces off the paddle
@@ -649,6 +653,11 @@ CheckBricks:
   eor #$01
   sta BALL_DIRY            ; bounce: flip the vertical direction
   inc SCORE
+  lda SCORE                ; breakout v6: all 96 bricks cleared?
+  cmp #96
+  bcc _cb_done             ; not yet -> keep playing
+  lda #$01
+  sta WIN                  ; yes -> you win (MAIN freezes next frame)
 _cb_done:
   rts
 

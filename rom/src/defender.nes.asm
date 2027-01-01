@@ -188,6 +188,10 @@ E2_RT:     .res 1     ; enemy 2 respawn countdown (independent of ETIMER)
 E2_EX:     .res 1     ; enemy 2 explosion X
 E2_EY:     .res 1     ; enemy 2 explosion Y
 E2_ET:     .res 1     ; enemy 2 explosion countdown (0 = no burst)
+; --- game: enemy-1 dive attack (APPENDED at END of ZEROPAGE) ---
+E1_Yv:     .res 1     ; enemy 1 current screen Y (ENE_Y = patrol row; dives lower)
+E1_DST:    .res 1     ; dive state: 0=patrol 1=diving-down 2=returning-up
+E1_DTT:    .res 1     ; frames until the next dive triggers (patrol only)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -410,6 +414,12 @@ _border_right:
   sta ENE_Xv        ; enemy starts center-screen
   lda #$01
   sta ENE_DIR       ; drifting right
+  lda #ENE_Y
+  sta E1_Yv         ; enemy 1 starts at the patrol row
+  lda #$00
+  sta E1_DST        ; state 0 = patrol
+  lda #240
+  sta E1_DTT        ; first dive in ~4s
   lda #$00
   sta SCORE         ; no points yet
   lda #$03
@@ -572,7 +582,8 @@ _wp_eR:
 _wp_eF:
   dec ENE_DIR           ; hit the right edge -> turn around
 _wp_eshow:
-  lda #ENE_Y
+  jsr DiveTick         ; dive state machine -> updates E1_Yv
+  lda E1_Yv            ; draw at the enemy's current Y
   sta $0208        ; enemy +0 = Y
   lda #TILE_ENEMY
   sta $0209        ; +1 = tile
@@ -585,6 +596,12 @@ _wp_dead:
   dec ETIMER
   bne _wp_dexp          ; still respawning -> explosion or hide
   inc ENE_ON             ; timer expired -> respawn
+  lda #ENE_Y
+  sta E1_Yv              ; reset the dive state on respawn
+  lda #$00
+  sta E1_DST
+  lda #240
+  sta E1_DTT
   jmp _wp_eshow
 _wp_dexp:
   lda EXP_TIMER
@@ -718,10 +735,19 @@ _wp_bdraw:
   lda ENE_ON
   beq _wp_e2coll
   lda BUL_Y
-  cmp #(ENE_Y-7)
-  bcc _wp_e2coll
-  cmp #(ENE_Y+8)
+  sec
+  sbc E1_Yv              ; Y overlap: |BUL_Y - E1_Yv| < 8, carry-based (the
+  bcc _wp_cyn            ; enemy can dive to a dynamic Y now)
+  cmp #8
   bcs _wp_e2coll
+  jmp _wp_cyok
+_wp_cyn:
+  lda E1_Yv
+  sec
+  sbc BUL_Y
+  cmp #8
+  bcs _wp_e2coll
+_wp_cyok:
   ; X overlap: |BUL_X - ENE_Xv| < 8, carry-based (a moving enemy can put the
   ; true distance past 127, where the naive 8-bit subtract wraps — see EVE's
   ; touch-exploit lesson).  Carry set = BUL_X >= ENE_Xv.
@@ -748,7 +774,7 @@ _wp_cxok:
   jsr WaveTick         ; wave progression + wave-scaled respawn delay
   lda ENE_Xv           ; explosion at the target's spot ...
   sta EXP_X
-  lda #ENE_Y
+  lda E1_Yv
   sta EXP_Y
   lda #14
   sta EXP_TIMER        ; ... burst for ~14 frames
@@ -879,7 +905,7 @@ BombTick:
   beq _bt_rearm          ; invader dead — no drop
   lda ENE_Xv
   sta BOMB_X             ; bomb starts directly beneath the invader
-  lda #ENE_Y
+  lda E1_Yv
   clc
   adc #8
   sta BOMB_Y
@@ -1134,6 +1160,12 @@ RestartGame:
   sta ENE_Xv
   lda #$01
   sta ENE_DIR
+  lda #ENE_Y
+  sta E1_Yv
+  lda #$00
+  sta E1_DST
+  lda #240
+  sta E1_DTT
   lda #60
   sta BTIMER
   lda #2
@@ -1374,6 +1406,44 @@ SfxOver:                    ; game over: low tone ~120 Hz, longer
   sta $4002
   lda #$23
   sta $4003
+  rts
+
+; ---- DiveTick: enemy-1 dive state machine.  0=patrol (count down E1_DTT),
+;      1=diving-down (E1_Yv rises to the dive depth), 2=returning (E1_Yv back
+;      to ENE_Y).  Called every frame the enemy is alive; only Y changes, the X
+;      oscillation is untouched.  Shallow enough (depth 88) that it never
+;      overlaps the ship at Y=112 — the threat is the lower bomb drops. ----
+DiveTick:
+  lda E1_DST
+  bne _dt_active
+  dec E1_DTT             ; patrol: count down to the next dive
+  bne _dt_done
+  inc E1_DST             ; timer hit 0 -> start diving
+  rts
+_dt_active:
+  cmp #$01
+  bne _dt_return         ; state 2 -> returning
+  inc E1_Yv              ; state 1: descend 1px/frame
+  lda E1_Yv
+  cmp #88                ; dive depth (stays above the ship at Y=112)
+  bcs _dt_turn           ; reached it -> turn around
+  rts
+_dt_turn:
+  inc E1_DST             ; 1 -> 2 (returning)
+  rts
+_dt_return:
+  dec E1_Yv              ; state 2: climb 1px/frame
+  lda E1_Yv              ; cmp needs E1_Yv in A — dec decrements memory only
+  cmp #ENE_Y
+  bcs _dt_done           ; still above the patrol row -> keep climbing
+  lda #ENE_Y
+  sta E1_Yv              ; clamp to the patrol row
+  lda #$00
+  sta E1_DST             ; back to patrol
+  lda #240
+  sta E1_DTT             ; reload the dive interval
+  rts
+_dt_done:
   rts
 
 ; ---- wait for start of vblank, then for its end ----

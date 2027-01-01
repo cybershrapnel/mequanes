@@ -4,7 +4,8 @@ import subprocess, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 TESTS = ["test_defender_title", "test_defender_ship", "test_defender_enemies",
-         "test_defender_waves", "test_defender_bombs", "test_defender_gameover"]
+         "test_defender_waves", "test_defender_bombs", "test_defender_gameover",
+         "test_defender_dive"]
 passed, failed = [], []
 for t in TESTS:
     path = os.path.join(ROOT, "tools", t + ".py")

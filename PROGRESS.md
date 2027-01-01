@@ -16,6 +16,11 @@ defender 7/7, breakout 7/7, platform 2/2, runner 2/2).**
 in a session cleanup) — restarted and confirmed end-to-end: boots DODGE, emulates into ST_PLAY (ZP reads
 PLAYER_Y=120, LIVES=3, GAME_STATE=1), renders the real game screen (vision-confirmed: player/obstacles/
 lives/score), and `/api/state` + `/api/zp` + `/api/frame` (PNG) all answer. Serves at http://localhost:8765.
+**Scaffold workflow VERIFIED 2027-01-01:** `mk.py new <name>` → `build` → `check` yields a valid booting ROM
+from `template.nes.asm` (BUILD_OK; nesemu renders; exit 0) — the maker's "start a new game" path works. Gotcha:
+`nesemu.py`'s check runs a hardcoded "MEQUANES text region" probe (nesemu.py:892, row 14 cols 12-19) that prints
+informational `text-region mismatches` for any ROM not painting that exact text (the template + the five games);
+it still exits 0 — noise, not a ROM bug.
 `rom/build/runner.nes` = side-scrolling dodge runner, ZP map verified against the $0300-$030B probe
 mirrors; movement/clamps/streaming/dodge-score/speed-ramp/hit/invuln/game-over/win/end-reset all covered.
 `tools/runnercheck.py` fixed (was screenshotting the TITLE screen — now holds START to reach PLAY) and

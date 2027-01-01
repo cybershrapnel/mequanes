@@ -154,6 +154,7 @@ GSTATE:    .res 1     ; 0 = play, 1 = game over
 BTIMER:    .res 1     ; countdown to the next bomb-drop attempt
 BSPEED:    .res 1     ; bomb fall speed px/frame — rises with score
 BINT:      .res 1     ; bomb-drop interval frames — shrinks with score
+BLINK:     .res 1     ; invincibility-frame countdown after a hit (0 = vulnerable)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -390,6 +391,8 @@ _border_right:
   sta BSPEED        ; bombs start slow (2px/frame) ...
   lda #100
   sta BINT          ; ... dropping every ~1.7s
+  lda #$00
+  sta BLINK         ; vulnerable at start
   lda #32
   sta MTIMER
   sta MRELOAD
@@ -457,6 +460,19 @@ _pm_up:
   beq _pm_oam
   dec P_Y
 _pm_oam:
+  ; --- invincibility blink: tick the countdown, flash the ship while active ---
+  lda BLINK
+  beq _pm_draw          ; not blinking -> draw normally
+  dec BLINK             ; ticking down
+  lda FRAME
+  and #%00000010        ; flash: hide on frames where bit1 is set
+  bne _pm_hide
+  jmp _pm_draw
+_pm_hide:
+  lda #$FF
+  sta $0200        ; hide ship this frame (Y=$FF)
+  rts
+_pm_draw:
   ; write OAM sprite 0 — this codebase's slot layout (nesemu.py + platform.nes):
   ;   +0=Y  +1=tile  +2=attr  +3=X   (NOT the raw-hardware Y,X,tile,attr order)
   lda P_Y
@@ -678,7 +694,9 @@ _bt_nodrop:
   dec BTIMER
 _bt_move:
   lda BOMB_ON
-  beq _bt_done
+  bne _bt_moving        ; bomb in flight -> move it (near branch)
+  jmp _bt_done          ; no bomb -> nothing to do (absolute jump)
+_bt_moving:
   clc
   lda BOMB_Y
   adc BSPEED             ; fall BSPEED px/frame (rises with score)
@@ -697,6 +715,11 @@ _bt_oam:
   sta $020E        ; +2 = attr
   lda BOMB_X
   sta $020F        ; +3 = X
+  ; --- invincible (just hit, blinking)?  the bomb passes through ---
+  lda BLINK
+  beq _bt_coll          ; vulnerable -> check the collision (near branch)
+  jmp _bt_done          ; invincible -> skip it (absolute jump, any distance)
+_bt_coll:
   ; --- bomb vs ship: |dx|<8 AND |dy|<8, carry-based (far exits = jmp) ---
   lda BOMB_X
   sec
@@ -730,6 +753,8 @@ _bc_yneg:
 _bc_yok:
   dec BOMB_ON            ; hit: consume the bomb ...
   dec LIVES              ; ... lose a life
+  lda #90
+  sta BLINK              ; ... grant invincibility frames
   jsr RenderLives        ; ... refresh the lives digit
   lda LIVES
   bne _bt_done
@@ -822,6 +847,8 @@ RestartGame:
   sta BSPEED        ; difficulty resets with the game
   lda #100
   sta BINT
+  lda #$00
+  sta BLINK
   jsr RenderScore
   jsr RenderLives
   rts

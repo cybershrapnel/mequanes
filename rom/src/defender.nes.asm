@@ -107,6 +107,15 @@ TILE_BULLET  = $03
 TILE_ENEMY   = $04
 TILE_DIG0    = $05    ; digit "0" — score HUD digits 0-9 are tiles $05-$0E
 TILE_BOMB    = $0F    ; enemy bomb (tile 15)
+TILE_D       = $10    ; --- title-screen letters (tiles 16-24) ---
+TILE_E       = $11
+TILE_F       = $12
+TILE_N       = $13
+TILE_R       = $14
+TILE_P       = $15
+TILE_S       = $16
+TILE_T       = $17
+TILE_A       = $18
 
 ; ---- enemy target fixed position (screen coords) ----
 ENE_X = 120
@@ -150,7 +159,7 @@ BOMB_X:    .res 1     ; enemy bomb screen X
 BOMB_Y:    .res 1     ; enemy bomb screen Y
 BOMB_ON:   .res 1     ; 1 = bomb in flight
 LIVES:     .res 1     ; player lives remaining
-GSTATE:    .res 1     ; 0 = play, 1 = game over
+GSTATE:    .res 1     ; 0 = play, 1 = game over, 2 = title screen
 BTIMER:    .res 1     ; countdown to the next bomb-drop attempt
 BSPEED:    .res 1     ; bomb fall speed px/frame — rises with score
 BINT:      .res 1     ; bomb-drop interval frames — shrinks with score
@@ -381,8 +390,8 @@ _border_right:
   sta SCORE         ; no points yet
   lda #$03
   sta LIVES         ; three lives
-  lda #$00
-  sta GSTATE        ; start in play
+  lda #$02
+  sta GSTATE        ; boot into the title screen
   lda #$00
   sta BOMB_ON       ; no bomb in flight
   lda #60
@@ -396,8 +405,7 @@ _border_right:
   lda #32
   sta MTIMER
   sta MRELOAD
-  jsr RenderScore      ; draw the initial "000" score HUD (rendering still off)
-  jsr RenderLives      ; draw the initial "3" lives digit (top-right)
+  jsr RenderTitle      ; draw the title card (the HUD renders when play starts)
 
   cli                  ; NMIs may fire now — the first one applies PPUMASK_M
 
@@ -414,10 +422,21 @@ MAIN:
   ;            (pattern 11); nametable/OAM-shadow data prep is fine here —
   ;            the NMI DMAs OAM every frame.
   lda GSTATE
-  bne _m_over          ; game over: skip gameplay, wait for restart
+  beq _m_play          ; 0 -> play
+  cmp #2
+  beq _m_title         ; 2 -> title screen
+  jmp _m_over          ; 1 -> game over
+_m_play:
   jsr PlayerMove
   jsr Weapon
   jsr BombTick
+  jmp MAIN
+_m_title:
+  lda PAD_EDGE
+  and #%00010000        ; Start pressed?
+  beq _m_wait
+  jsr ClearTitle        ; blank the title text ...
+  jsr RestartGame       ; ... fresh game + HUD + GSTATE=0
   jmp MAIN
 _m_over:
   lda PAD_EDGE
@@ -853,6 +872,87 @@ RestartGame:
   jsr RenderLives
   rts
 
+; ---- RenderTitle: draw the title card — "DEFENDER" (row 12, cols 12-19) +
+;      "PRESS START" (row 15, cols 10-20).  Letter tiles 16-24, BG color index 3
+;      (stable bright).  Preserves A/X/Y; re-asserts the scroll latch (rule 9). ----
+RenderTitle:
+  pha
+  txa
+  pha
+  tya
+  pha
+  lda #$21
+  sta PPUADDR
+  lda #$8C
+  sta PPUADDR            ; -> $218C (row 12, col 12)
+  ldx #$00
+_rt1:
+  lda TITLE_DEFENDER,x
+  sta PPUDATA
+  inx
+  cpx #$08
+  bne _rt1
+  lda #$21
+  sta PPUADDR
+  lda #$EA
+  sta PPUADDR            ; -> $21EA (row 15, col 10)
+  ldx #$00
+_rt2:
+  lda TITLE_PRESS,x
+  sta PPUDATA
+  inx
+  cpx #$0B
+  bne _rt2
+  lda SCROLL_X           ; rule 9: re-assert the scroll latch
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+  pla
+  tay
+  pla
+  tax
+  pla
+  rts
+
+; ---- ClearTitle: blank the title-card cells (called on title -> play so the
+;      text does not linger over the gameplay).  Same discipline as RenderTitle. ----
+ClearTitle:
+  pha
+  txa
+  pha
+  tya
+  pha
+  lda #$21
+  sta PPUADDR
+  lda #$8C
+  sta PPUADDR
+  ldx #$08
+_ct1:
+  lda #TILE_BLANK
+  sta PPUDATA
+  dex
+  bne _ct1
+  lda #$21
+  sta PPUADDR
+  lda #$EA
+  sta PPUADDR
+  ldx #$0B
+_ct2:
+  lda #TILE_BLANK
+  sta PPUDATA
+  dex
+  bne _ct2
+  lda SCROLL_X
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+  pla
+  tay
+  pla
+  tax
+  pla
+  rts
+
 ; ---- wait for start of vblank, then for its end ----
 WaitVBlank:
   lda PPUSTATUS
@@ -975,6 +1075,10 @@ IRQ:
 ; Verified against FCEUX's default NTSC palette (palettes.h "pal palette[512]").
 PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 
+; title-screen text: "DEFENDER" (row 12) + "PRESS START" (row 15, blank = space)
+TITLE_DEFENDER: .byte TILE_D,TILE_E,TILE_F,TILE_E,TILE_N,TILE_D,TILE_E,TILE_R
+TITLE_PRESS:    .byte TILE_P,TILE_R,TILE_E,TILE_S,TILE_S,TILE_BLANK,TILE_S,TILE_T,TILE_A,TILE_R,TILE_T
+
 ; ============================================================================
 ; CHR ROM (8 KiB): 2bpp planar tiles (rule 5).  Tiles 0..1 emitted; the rest
 ; of the CHR area is zero-filled by the linker (blank/black tiles).
@@ -1040,6 +1144,36 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 ; tile 15: enemy bomb — small blob (color 3), drops from the invader
   .byte $00,$3C, $7E,$7E, $7E,$3C, $00,$00   ; plane0
   .byte $00,$3C, $7E,$7E, $7E,$3C, $00,$00   ; plane1
+
+; tiles 16-24: title-screen letters D E F N R P S T A (7x7 font, plane0=plane1
+;      -> BG color index 3, the same stable bright as the score digits)
+; letter D
+  .byte $7C,$42,$41,$41,$41,$42,$7C,$00   ; plane0
+  .byte $7C,$42,$41,$41,$41,$42,$7C,$00   ; plane1
+; letter E
+  .byte $7F,$40,$40,$7E,$40,$40,$7F,$00   ; plane0
+  .byte $7F,$40,$40,$7E,$40,$40,$7F,$00   ; plane1
+; letter F
+  .byte $7F,$40,$40,$7E,$40,$40,$40,$00   ; plane0
+  .byte $7F,$40,$40,$7E,$40,$40,$40,$00   ; plane1
+; letter N
+  .byte $41,$61,$51,$49,$45,$43,$41,$00   ; plane0
+  .byte $41,$61,$51,$49,$45,$43,$41,$00   ; plane1
+; letter R
+  .byte $7C,$42,$42,$7C,$48,$44,$42,$00   ; plane0
+  .byte $7C,$42,$42,$7C,$48,$44,$42,$00   ; plane1
+; letter P
+  .byte $7C,$42,$42,$7C,$40,$40,$40,$00   ; plane0
+  .byte $7C,$42,$42,$7C,$40,$40,$40,$00   ; plane1
+; letter S
+  .byte $3F,$60,$60,$3E,$03,$03,$7E,$00   ; plane0
+  .byte $3F,$60,$60,$3E,$03,$03,$7E,$00   ; plane1
+; letter T
+  .byte $7F,$08,$08,$08,$08,$08,$08,$00   ; plane0
+  .byte $7F,$08,$08,$08,$08,$08,$08,$00   ; plane1
+; letter A
+  .byte $3E,$41,$41,$7F,$41,$41,$41,$00   ; plane0
+  .byte $3E,$41,$41,$7F,$41,$41,$41,$00   ; plane1
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

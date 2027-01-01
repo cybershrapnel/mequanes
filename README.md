@@ -448,24 +448,35 @@ game-over, win jingle). **The lessons it taught:**
 ### 👾 DEFENDER (`defender.nes`) — the arcade shooter
 
 A complete arcade shooter (Space Invaders × Defender), built incrementally from the template —
-v1→v9, each feature layered on **without touching the previous one**, so nothing ever regressed.
+v1→v11, each feature layered on **without touching the previous one**, so nothing ever regressed.
 **What it does:** checker-bordered title card (PRESS START) → a D-pad ship that fires on A →
 **two invaders oscillating on separate rows** → carry-based bullet collision → **flickering
 death explosions** → a bomb-dropping invader → a lives/score/wave HUD → **wave progression**
 (every 5 kills the wave rises and the invaders respawn faster, down to a 30-frame floor) →
 difficulty scaling (bombs fall faster and more often as score climbs) → an invincibility blink
-after a hit → a **GAME OVER card** (GAME OVER / PRESS A) → restart. **The lessons it taught:**
+after a hit → a **GAME OVER card** (GAME OVER / PRESS A) → restart → **APU sound** (pulse-1
+blips on shoot / kill / hit / game-over) → **dive attacks** (invader 1 periodically leaves its
+row and swoops down toward your ship, then climbs back). **The lessons it taught:**
 - **Per-entity timers must be independent.** One shared respawn timer meant killing invader 2
   clobbered invader 1's countdown; the fix was per-enemy timers set in each collision handler
   (`ETIMER` / `E2_RT`), with the wave tick only advancing the wave counter.
 - **Branch range is a hard constraint.** Growing a routine pushes its far `beq/bcc/bcs` past
   ±127 — far exits become absolute `jmp` (the assembler catches the rest at build time).
+- **`dec`/`inc` on memory don't load the CPU.** A `cmp` right after one tests whatever was
+  already in A. The dive's return path did `dec E1_Yv` then `cmp #ENE_Y` and compared a stale
+  register, snapping the enemy straight back to patrol — the new `test_defender_dive.py` caught
+  it on the first run. Rule: always `lda` the value you mean to compare.
+- **nesemu can't hear.** Its APU is a stub (writes to `$4000-$4017` are ignored), so sound is
+  code-safety-verified on nesemu but the real audio is checked on FCEUX with `sound.get()`
+  (`probe_defender_sound.lua` reads the live frequency back — all four blips hit target Hz).
 - **FCEUX Lua wants UPPERCASE button names** (`{A=true}`; `{a=true}` silently no-ops) — pinned
   down with `probe_input.lua`, now baked into the probe discipline in Part V.
 
-**Verified:** nesemu pixel/OAM/nametable diagnostics for every mechanic, plus FCEUX gameplay
-probes (`probe_defender_play.lua`, `probe_gameover.lua`) confirming the finished game renders
-clean on the accurate emulator. Snapshots `defender_v1..v9` are kept in `rom/posterity/`. Like
+**Verified:** a 7-test nesemu regression suite (`tools/sweep_defender.py` — title / ship /
+enemies / waves / bombs / game-over / dive) run after every change, plus FCEUX probes
+(`probe_defender_play.lua`, `probe_gameover.lua`, `probe_defender_sound.lua`) confirming the
+finished game renders + sounds clean on the accurate emulator. Snapshots `defender_v1..v11` are
+kept in `rom/posterity/`. Like
 EVE, it's one example of the AI ROM maker working — not the project's purpose.
 
 ### 🩸 EVE (`eve.nes`) — the big one (one game of several)
@@ -763,7 +774,7 @@ mequanes/
 | `eve_m17_stagegoal_2026-12-30.nes` | Treasure becomes the stage goal (touch → clear) |
 | `eve_touchfix_2026-12-30.nes` | **Current** — fixed the 8-bit touch-exploit the AI discovered |
 | `platform_v1.nes` | The "TO THE TOP" platformer |
-| `defender_v1..v9.nes` | The 👾 DEFENDER arcade shooter — built incrementally v1→v9 (ship → weapon → invader → explosion → waves → game-over card); v9 is current |
+| `defender_v1..v11.nes` | The 👾 DEFENDER arcade shooter — built incrementally v1→v11 (ship → weapon → invader → explosion → waves → game-over card → sound → dive attacks); v11 is current |
 
 ### Documentation map
 

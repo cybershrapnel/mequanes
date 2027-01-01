@@ -1265,5 +1265,12 @@ EVERY milestone, and start a fresh chat per milestone instead of running one ses
    README.md is the "school" doc and now carries the DEFENDER case study (four complete games).
    NOTE: this file's detailed session log below predates defender — the git history + the
    nes-rom-dev skill are the authoritative living record for v1..v11.
-Next candidates: a third invader (the regression suite now protects gameplay changes), or a
-new genre: `python tools/mk.py new <name>` (template now carries rule 10).
+5. breakout.nes "BREAKOUT" (brick breaker) — NEW GAME, the fifth + a brand-new genre, IN
+   PROGRESS (scaffolded from template v2): v1 = controllable paddle (D-pad, clamped 0..248),
+   v2 = ball (diagonal 1px/frame, bounces off all 4 walls — the Defender oscillation pattern).
+   Fixed two scaffold bugs the first sprite work exposed: PPUMASK left sprites OFF, and the
+   unused-OAM $00-fill would draw tile-0 sprites at the top-left (now $FF/Y=255). Tests:
+   test_breakout_paddle.py 6/6 + test_breakout_ball.py 4/4 (nesemu) + FCEUX block map.
+   Posterity breakout_v2. Next: paddle/ball collision, bricks, score, lives.
+Next candidates: breakout's game loop (paddle/ball collision, bricks, score) or a third Defender
+invader. `python tools/mk.py new <name>` scaffolds a new genre (template carries rule 10).

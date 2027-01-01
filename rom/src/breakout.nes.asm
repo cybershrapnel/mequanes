@@ -102,9 +102,10 @@ OAMDMA    = $4014
 ; ---- tile indices ----
 TILE_BLANK   = $00
 TILE_CHECKER = $01
+TILE_BLOCK   = $04     ; breakout: a brick (solid color-3 square)
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
-; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
+; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 21 used.
 .segment "ZEROPAGE"
 FRAME:   .res 1       ; incremented once per NMI body (vblank)
 TMP:     .res 1       ; scratch lo
@@ -128,6 +129,9 @@ BALL_X:   .res 1     ; breakout: ball X position
 BALL_Y:   .res 1     ; breakout: ball Y position
 BALL_DIRX: .res 1    ; breakout: ball X direction (0=right 1=left)
 BALL_DIRY: .res 1    ; breakout: ball Y direction (0=down 1=up)
+SCORE:     .res 1    ; breakout: bricks broken (HUD display lands in a later step)
+REMOVE_PENDING: .res 1 ; breakout: 1 = the NMI must blank a broken brick's cell
+RMV_LO:    .res 1    ; breakout: low byte of the cell address to blank (hi is always $20)
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -229,7 +233,7 @@ _zero_oam_src:
   sta PPUDATA
   ; BG palette 0 colors 1..3 at $3F01-$3F03 (auto-increment after each write):
   ;   color1 = $16 red-orange (cycled by the NMI), color2 = $06 dark red,
-  ;   color3 = $00 gray.  Palettes 1..3 would be at +4 bytes each; the
+  ;   color3 = $27 teal (the brick wall).  Palettes 1..3 would be at +4 bytes each; the
   ;   attribute table below is all-zero so everything uses palette 0.
   lda #$3F
   sta PPUADDR
@@ -239,7 +243,7 @@ _zero_oam_src:
   sta PPUDATA
   lda #$06
   sta PPUDATA
-  lda #$00
+  lda #$27          ; color3 = teal -> the brick wall (stable; the NMI only cycles color1)
   sta PPUDATA
 
   ; ---- sprite palette 0: color1 = the paddle (white $30) ----
@@ -350,6 +354,63 @@ _border_right:
   dex
   bne _border_right
 
+  ; ---- breakout: the brick wall (rows 3-6, cols 4-27) ----
+  ; Draw a brick tile into each wall cell of the nametable, then mark the same
+  ; cells alive (1) in the RAM array at $0300 (index = row*32+col; wall indices
+  ; 100..219).  The array is the collision source of truth — reading the
+  ; nametable mid-frame would fight the T latch (rule 9).
+  lda #$20
+  sta TMP2
+  lda #$64             ; row 3, col 4 -> $2000 + 3*32 + 4 = $2064
+  sta TMP
+  ldx #4               ; 4 rows (3,4,5,6)
+_wall_row:
+  lda TMP2
+  sta PPUADDR
+  lda TMP
+  sta PPUADDR
+  ldy #24              ; 24 columns (4..27)
+_wall_col:
+  lda #TILE_BLOCK
+  sta PPUDATA
+  dey
+  bne _wall_col
+  clc
+  lda TMP
+  adc #32              ; next row = +32 nametable cells
+  sta TMP
+  lda TMP2
+  adc #0
+  sta TMP2
+  dex
+  bne _wall_row
+  ; mark the wall cells alive in the array (independent loop; TMP/TMP2 reused)
+  lda #3
+  sta TMP              ; row
+_wall_arow:
+  lda #4
+  sta TMP2             ; col
+_wall_acol:
+  lda TMP
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a                ; A = row*32
+  clc
+  adc TMP2             ; A = row*32 + col
+  tax
+  lda #$01
+  sta $0300,x          ; array[index] = alive
+  inc TMP2
+  lda TMP2
+  cmp #28
+  bne _wall_acol
+  inc TMP
+  lda TMP
+  cmp #7
+  bne _wall_arow
+
   ; scroll + VRAM latch initial values (pattern 11: the NMI re-writes scroll
   ; from SCROLL_X/Y every frame; these seed the latches for the pre-NMI period)
   lda #$00
@@ -384,6 +445,7 @@ MAIN:
   jsr UpdatePaddle         ; breakout: move the paddle from PAD_STATE
   jsr MoveBall             ; breakout: move + bounce the ball
   jsr PaddleBounce         ; breakout: the ball bounces off the paddle
+  jsr CheckBricks          ; breakout: the ball breaks bricks
   jmp MAIN
 
 ; ---- wait for start of vblank, then for its end ----
@@ -503,6 +565,61 @@ PaddleBounce:
 _pb_done:
   rts
 
+; ---- breakout: the ball breaks bricks (the goal of the game) ----
+; Look up the nametable cell the ball's center is in.  If it is a wall cell
+; (rows 3-6, cols 4-27) whose brick is still alive (array=1), kill it, queue the
+; blank for the NMI, bounce the ball (flip vertical direction), and score.  The
+; RAM array at $0300 — not the nametable — is the source of truth, so there are
+; no mid-frame $2006/$2007 reads here.
+CheckBricks:
+  lda BALL_X               ; col = (BALL_X+4) >> 3
+  clc
+  adc #4
+  lsr a
+  lsr a
+  lsr a
+  tay                      ; Y = col
+  lda BALL_Y               ; row = (BALL_Y+5) >> 3  (+1 sprite offset, +4 to center)
+  clc
+  adc #5
+  lsr a
+  lsr a
+  lsr a
+  tax                      ; X = row
+  cpx #3
+  bcc _cb_done             ; row < 3  -> above the wall
+  cpx #7
+  bcs _cb_done             ; row >= 7 -> below the wall
+  cpy #4
+  bcc _cb_done             ; col < 4
+  cpy #28
+  bcs _cb_done             ; col >= 28
+  txa                      ; index = row*32 + col
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a
+  sta TMP
+  tya
+  clc
+  adc TMP                  ; A = index
+  tax
+  lda $0300,x              ; is this brick alive?
+  beq _cb_done             ; already broken -> nothing to do
+  lda #$00
+  sta $0300,x              ; kill it
+  txa
+  sta RMV_LO               ; queue the blank (the NMI writes $20:RMV_LO)
+  lda #$01
+  sta REMOVE_PENDING
+  lda BALL_DIRY
+  eor #$01
+  sta BALL_DIRY            ; bounce: flip the vertical direction
+  inc SCORE
+_cb_done:
+  rts
+
 ; ---- write PAL_CYCLE[Y] to BG palette 0 color 1 ($3F01) ----
 ; CRITICAL (header rule 9): the $2006 writes set the ENTIRE T register —
 ; including its scroll fields — so after any mid-frame $2006 write you MUST
@@ -557,6 +674,20 @@ NMI:
   sta OAMADDR
   lda #$02
   sta OAMDMA
+  ; --- breakout: blank a broken brick's nametable cell (queued by CheckBricks).
+  ;     Done here (vblank) so the mid-frame main loop never touches $2006/$2007
+  ;     (rule 9).  Only one brick is queued per frame — the ball moves 1px/frame. ---
+  lda REMOVE_PENDING
+  beq _nmi_nobrick
+  lda #$20
+  sta PPUADDR
+  lda RMV_LO
+  sta PPUADDR
+  lda #TILE_BLANK
+  sta PPUDATA
+  lda #$00
+  sta REMOVE_PENDING
+_nmi_nobrick:
   ; --- pattern 13: sample the controller + compute just-pressed edges ---
   jsr ReadPad
   ; --- pattern 14: master timer fan-out ---
@@ -636,6 +767,14 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 ; tile 3: the ball (color-1 disc: plane0 = the rounded rows, plane1 off)
   .byte $3C,$7E, $FF,$FF, $FF,$FF, $7E,$3C
   .byte $00,$00, $00,$00, $00,$00, $00,$00
+
+; tile 4: the brick — a 6x6 color-3 block with a 1px TRANSPARENT border, so
+;   adjacent bricks read as individual blocks (a 2px black gap between them)
+;   instead of fusing into a solid bar.  plane0 = plane1 = the 6x6 pattern, so
+;   the block is color index 3 and the border is color 0 (shows the black BG).
+;   $7E = 01111110 -> bits 6..1 set = a 6px-wide run; rows 0 and 7 stay $00.
+  .byte $00,$7E, $7E,$7E, $7E,$7E, $7E,$00
+  .byte $00,$7E, $7E,$7E, $7E,$7E, $7E,$00
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

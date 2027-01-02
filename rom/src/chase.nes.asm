@@ -126,6 +126,14 @@ DOTS_LO   = $0311   ; v4: dots remaining (16-bit lo/hi)
 DOTS_HI   = $0312
 WIN_FLAG  = $0313   ; v4: set when the last dot is eaten
 DOTMAP    = $0400   ; v4: 960B map, 1=dot present, 0=wall or eaten
+DIG_BASE  = $05      ; v6: digit glyphs = CHR tiles 5..14 (0..9)
+SCORE_LO  = $0314    ; v6: score = dots eaten x 10 (16-bit)
+SCORE_HI  = $0315
+HUDQ      = $0316    ; v6: 4 queued digit tile indices for the NMI
+HUD_FLAG  = $031A
+HUD_TLO   = $031B    ; v6: conversion scratch (remainder + digit)
+HUD_THI   = $031C
+HUD_DIG   = $031D
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -374,6 +382,18 @@ _border_right:
   dex
   bne _border_right
 
+  ; ---- v6: initial HUD - "0000" plaque on the top border, row 0 cols 13-16 ----
+  ;      (drawn AFTER the checker border, which overwrites row 0)
+  lda #$20
+  sta PPUADDR
+  lda #$0D
+  sta PPUADDR
+  lda #DIG_BASE          ; digit 0
+  sta PPUDATA            ; auto-increment covers all four cells
+  sta PPUDATA
+  sta PPUDATA
+  sta PPUDATA
+
   ; scroll + VRAM latch initial values (pattern 11: the NMI re-writes scroll
   ; from SCROLL_X/Y every frame; these seed the latches for the pre-NMI period)
   lda #$00
@@ -468,6 +488,9 @@ _di_next:
   sta E_ALLOW_REV
   sta WIN_FLAG           ; v5: not won (yet) - RAM is garbage on real HW
   sta DOTRM_FLAG         ; v5: no pending dot removal at boot
+  sta SCORE_LO           ; v6: score starts at 0
+  sta SCORE_HI
+  sta HUD_FLAG           ; v6: nothing queued for the NMI
 MAIN:
   ; --- pattern 12: pacing handshake — let the next NMI run its body ---
   lda #$00
@@ -601,6 +624,13 @@ _mp_eat:
   beq _mpe_done           ; nothing to eat
   lda #0
   sta (CL_PTR),y          ; mark eaten (revisits never double-count)
+  clc
+  lda SCORE_LO
+  adc #10                ; v6: +10 points per dot
+  sta SCORE_LO
+  lda SCORE_HI
+  adc #0
+  sta SCORE_HI
   sec
   lda DOTS_LO
   sbc #1
@@ -633,6 +663,7 @@ _mpe_queue:
   sta DOTRM_HI
   lda #1
   sta DOTRM_FLAG          ; NMI blanks the cell in vblank
+  jsr _hud_update        ; v6: recompute the 4-digit score display
 _mpe_done:
   rts
 
@@ -918,6 +949,82 @@ EN_dy_ok:
   sta E_BESTDIR
 EN_try_ret:
   rts
+; ---- _hud_update: SCORE -> four digit tiles in HUDQ, flag the NMI (v6) ----
+;   Repeated subtraction: 1000s (max 3), 100s (max 9), 10s (max 9),
+;   ones = the remainder.  DIG_BASE is added when storing each digit.
+_hud_update:
+  lda SCORE_LO
+  sta HUD_TLO
+  lda SCORE_HI
+  sta HUD_THI
+  lda #0
+  sta HUD_DIG
+_hu_k:
+  sec
+  lda HUD_TLO
+  sbc #$E8               ; -1000
+  tax
+  lda HUD_THI
+  sbc #$03
+  bcc _hu_k_done         ; borrow: below this threshold
+  sta HUD_THI
+  txa
+  sta HUD_TLO
+  inc HUD_DIG
+  jmp _hu_k
+_hu_k_done:
+  lda HUD_DIG
+  clc
+  adc #DIG_BASE
+  sta HUDQ+0
+  lda #0
+  sta HUD_DIG
+_hu_c:
+  sec
+  lda HUD_TLO
+  sbc #$64               ; -100
+  tax
+  lda HUD_THI
+  sbc #$00
+  bcc _hu_c_done
+  sta HUD_THI
+  txa
+  sta HUD_TLO
+  inc HUD_DIG
+  jmp _hu_c
+_hu_c_done:
+  lda HUD_DIG
+  clc
+  adc #DIG_BASE
+  sta HUDQ+1
+  lda #0
+  sta HUD_DIG
+_hu_d:
+  sec
+  lda HUD_TLO
+  sbc #$0A               ; -10
+  tax
+  lda HUD_THI
+  sbc #$00
+  bcc _hu_d_done
+  sta HUD_THI
+  txa
+  sta HUD_TLO
+  inc HUD_DIG
+  jmp _hu_d
+_hu_d_done:
+  lda HUD_DIG
+  clc
+  adc #DIG_BASE
+  sta HUDQ+2
+  lda HUD_TLO            ; ones = the remainder (0-9)
+  clc
+  adc #DIG_BASE
+  sta HUDQ+3
+  lda #1
+  sta HUD_FLAG           ; NMI pushes the four tiles in vblank
+  rts
+
 ; ---- wait for start of vblank, then for its end ----
 WaitVBlank:
   lda PPUSTATUS
@@ -965,7 +1072,9 @@ NMI:
   pha
   ; --- pattern 12: pacing gate — skip the body if it already ran this loop ---
   lda GATE
-  bne _nmi_done
+  beq _nmi_body         ; GATE==0 -> run the body
+  jmp _nmi_done         ; already ran -> skip (far jump, any range)
+_nmi_body:
   inc GATE
   inc FRAME
   ; --- pattern 11: apply PPU state from ZP (only the NMI writes these regs) ---
@@ -1001,7 +1110,31 @@ NMI:
   lda SCROLL_Y
   sta PPUSCROLL
 _nmi_nodot:
+  ; --- v6: push the queued 4-digit score to the HUD plaque (rule 9) ---
+  lda HUD_FLAG
+  beq _nmi_nohud
+  lda #$20
+  sta PPUADDR
+  lda #$0D               ; row 0, col 13
+  sta PPUADDR
+  lda HUDQ+0
+  sta PPUDATA
+  lda HUDQ+1
+  sta PPUDATA
+  lda HUDQ+2
+  sta PPUDATA
+  lda HUDQ+3
+  sta PPUDATA
+  lda #0
+  sta HUD_FLAG
+  ; re-assert scroll so the $2006/$2007 write can't offset rendering
+  lda SCROLL_X
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+_nmi_nohud:
   jsr ReadPad
+
   ; --- pattern 14: master timer fan-out ---
   dec MTIMER
   bne _nmi_done
@@ -1101,6 +1234,39 @@ DIR_DY2: .byte $00, $00, $00, $02, $FE
 ; tile 4: CHASE dot - 2x2 centered square, BG color 3 (peach $36).
   .byte $00,$00, $00,$18, $18,$00, $00,$00
   .byte $00,$00, $00,$18, $18,$00, $00,$00
+
+; tiles 5..14: digits 0..9 - 7x7 glyphs (bits 6..0, row 7 clear), both
+;      planes set -> BG color 3 (peach $36), the same accent as the dots.
+; tile 5: 0
+  .byte $3E,$63,$63,$63,$63,$63,$3E,$00
+  .byte $3E,$63,$63,$63,$63,$63,$3E,$00
+; tile 6: 1
+  .byte $10,$30,$10,$10,$10,$10,$38,$00
+  .byte $10,$30,$10,$10,$10,$10,$38,$00
+; tile 7: 2
+  .byte $3E,$63,$03,$0C,$18,$30,$3E,$00
+  .byte $3E,$63,$03,$0C,$18,$30,$3E,$00
+; tile 8: 3
+  .byte $3E,$63,$03,$1E,$03,$63,$3E,$00
+  .byte $3E,$63,$03,$1E,$03,$63,$3E,$00
+; tile 9: 4
+  .byte $0C,$14,$24,$44,$7F,$04,$04,$00
+  .byte $0C,$14,$24,$44,$7F,$04,$04,$00
+; tile 10: 5
+  .byte $3E,$30,$30,$3C,$03,$63,$3E,$00
+  .byte $3E,$30,$30,$3C,$03,$63,$3E,$00
+; tile 11: 6
+  .byte $1E,$30,$30,$3C,$63,$63,$3C,$00
+  .byte $1E,$30,$30,$3C,$63,$63,$3C,$00
+; tile 12: 7
+  .byte $3E,$03,$06,$0C,$18,$18,$18,$00
+  .byte $3E,$03,$06,$0C,$18,$18,$18,$00
+; tile 13: 8
+  .byte $3E,$63,$63,$3E,$63,$63,$3E,$00
+  .byte $3E,$63,$63,$3E,$63,$63,$3E,$00
+; tile 14: 9
+  .byte $1E,$63,$63,$1E,$06,$06,$3C,$00
+  .byte $1E,$63,$63,$1E,$06,$06,$3C,$00
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

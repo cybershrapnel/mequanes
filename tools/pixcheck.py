@@ -4,7 +4,8 @@ Diagnostic: settles whether maze walls render as the wall color (BG color1
 $16 red-orange) and open passages as the backdrop ($0F black), or vice
 versa.  Point-samples known NT_DATA cells + prints the top color histogram.
 
-Usage: python tools/pixcheck.py <frame.png>
+Usage: python tools/pixcheck.py <frame.png> [x,y ...]
+  Extra "x,y" args sample arbitrary pixels (e.g. HUD plaque checks).
   NT_DATA row 2 = $03,$03,$00,$00,$00,$00,$00,$00,$00,$00,$00,$03,$00,...
   so tile(11,2)=wall, tile(5,2)=open, tile(16,2)=open, tile(25,2)=wall.
 """
@@ -32,6 +33,11 @@ samples = [
 for name, c, r in samples:
     x, y = c * 8 + 4, r * 8 + 4
     print("%-24s @( %3d,%3d ) = %s" % (name, x, y, img.getpixel((x, y))))
+
+# optional extra point samples: pixel coords "x,y"
+for spec in sys.argv[2:]:
+    x, y = (int(v) for v in spec.split(","))
+    print("POINT %-17s @( %3d,%3d ) = %s" % ("", x, y, img.getpixel((x, y))))
 
 c = Counter(img.getdata())
 print("top colors (RGB: count):")

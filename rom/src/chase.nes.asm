@@ -466,6 +466,8 @@ _di_next:
   sta GAME_OVER          ; not caught (yet)
   sta E_LAST             ; no last move yet (REV[0]=0 excludes nothing)
   sta E_ALLOW_REV
+  sta WIN_FLAG           ; v5: not won (yet) - RAM is garbage on real HW
+  sta DOTRM_FLAG         ; v5: no pending dot removal at boot
 MAIN:
   ; --- pattern 12: pacing handshake — let the next NMI run its body ---
   lda #$00
@@ -483,9 +485,18 @@ MAIN:
   ;     walks the player tile-to-tile, turning only where the held direction
   ;     is open; it also updates OAM sprite 0. ---
   lda GAME_OVER
-  bne _caught_blink
+  bne _frozen_chk
   lda WIN_FLAG
   beq _main_live
+_frozen_chk:
+  ; --- v5: Start while frozen -> full restart (RESET rebuilds everything) ---
+  lda PAD_EDGE
+  and #%00010000         ; Start bit (ReadPad order: bit4=Start)
+  beq _frozen_blink
+  jmp RESET              ; dots, spawns, flags, nametable - all rebuilt
+_frozen_blink:
+  lda GAME_OVER
+  bne _caught_blink
   ; --- v4: all dots eaten - freeze the world, blink the PLAYER ---
   lda FRAME
   and #%00000100         ; blink: shown every other 4-frame window

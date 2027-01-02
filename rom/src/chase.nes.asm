@@ -119,6 +119,7 @@ E_ROW     = $030A   ; AI scratch: candidate tile row
 E_COL     = $030B   ; AI scratch: candidate tile col
 E_TMPDIR  = $030C   ; AI scratch: direction under test
 E_D1      = $030D   ; AI scratch: |dx|
+GAME_OVER = $030E   ; v3c: set when the enemy catches the player
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -407,6 +408,7 @@ _border_right:
   sta ET_Y
   lda #0
   sta E_DIR              ; AI picks the first direction on frame 1
+  sta GAME_OVER          ; not caught (yet)
 MAIN:
   ; --- pattern 12: pacing handshake — let the next NMI run its body ---
   lda #$00
@@ -423,9 +425,23 @@ MAIN:
   ; --- CHASE v2b: corridor movement + wall collision.  _move_player (below)
   ;     walks the player tile-to-tile, turning only where the held direction
   ;     is open; it also updates OAM sprite 0. ---
+  lda GAME_OVER
+  beq _main_live
+  ; --- v3c: caught - freeze the world, blink the enemy ---
+  lda FRAME
+  and #%00000100         ; blink: shown every other 4-frame window
+  bne _caught_hide
+  jsr _me_oam             ; redraw the enemy at its frozen spot
+  jmp MAIN
+_caught_hide:
+  lda #$F0
+  sta $0204               ; y off-screen -> hidden
+  jmp MAIN
+_main_live:
   jsr _move_player
   jsr _move_enemy         ; CHASE v3: the enemy hunts the player
   jmp MAIN
+
 
 ; ============================================================================
 ; CHASE v2b subroutines: corridor movement + wall collision.
@@ -640,7 +656,32 @@ _me_oam:
   sta $0206
   lda E_X
   sta $0207
+  ; --- v3c: catch check - |E_X-P_X|<=6 and |E_Y-P_Y|<=6 -> GAME_OVER ---
+  lda E_X
+  sec
+  sbc P_X
+  bpl _cg_x
+  eor #$FF
+  clc
+  adc #1
+_cg_x:
+  cmp #7
+  bcs _me_done           ; too far apart on X
+  lda E_Y
+  sec
+  sbc P_Y
+  bpl _cg_y
+  eor #$FF
+  clc
+  adc #1
+_cg_y:
+  cmp #7
+  bcs _me_done
+  lda #1
+  sta GAME_OVER          ; caught!
+_me_done:
   rts
+
 
 ; ---- _me_decide: greedy chase - open direction closest to the player ----
 _me_decide:

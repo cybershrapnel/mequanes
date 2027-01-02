@@ -46,8 +46,8 @@ start tile (col2,row2 → P_X/P_Y=16). Neutralized the template border palette-c
 border=`$06` dark-red checker, white player 64px at spawn — walls uniform/stable.**
 ⚠️ LESSON: the vision model INVERTED the red/black naming (claimed walls=black /
 open=red) across two reads — pixels are ground truth; verify color with pixcheck,
-never vision alone. Player still moves free (v1); **wall collision + corridor
-movement = v2b/next.**
+never vision alone. Player still moves free (v1); **wall collision + corridor movement = v2b/next.**
+**NEW 2027-01-02: CHASE v2b — corridor movement + wall collision; the maze is SOLID.** v1's free ±2px drift is replaced by Pac-Man-style tile-to-tile navigation: `_move_player` walks the player toward target tile `(T_X,T_Y)`; on arrival `_mp_decide` turns if the held direction's neighbour is open, else continues straight if open, else halts. `DirOpen` probes the neighbour via the NT_ROWS row-pointers (wall=TILE_WALL) with off-grid bounds checks; DIR_DX/DY + DIR_DX2/DY2 delta tables drive target math and the 2px step. New ZP T_X/T_Y/P_DIR/P_WANT + CL_* scratch (25/26 bytes). **VERIFIED on real emulation (webui+nesemu):** RIGHT → P_X 16→80 (col2→col10 on row2) then halts exactly at the col-11 wall (P_DIR→0, never enters P_X=88); DOWN at (10,2) → turns south (P_Y 16→38, P_X column-locked at 80); OAM sprite0=(y38,tile2,x80)==P_X/P_Y. Bugs fixed en route: (1) the at-target check needed three `asl` (×8) not one (×2) — the player never registered as on-tile; (2) `lda (CL_PTR),x` is illegal — the 6502 indirect-indexed mode is `(zp),y` only (column now in Y). Posterity: chase_v2b.nes. **Next: dots+score (v2c), then a pursuing enemy (v3).**
 `rom/build/runner.nes` = side-scrolling dodge runner, ZP map verified against the $0300-$030B probe
 mirrors; movement/clamps/streaming/dodge-score/speed-ramp/hit/invuln/game-over/win/end-reset all covered.
 `tools/runnercheck.py` fixed (was screenshotting the TITLE screen — now holds START to reach PLAY) and

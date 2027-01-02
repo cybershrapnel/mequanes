@@ -129,6 +129,14 @@ P_X:       .res 1     ; player sprite X (screen px)
 P_Y:       .res 1     ; player sprite Y (screen px)
 ; --- CHASE v2: maze nametable render cursor (16-bit pointer into NT_DATA) ---
 MZPTR:     .res 2     ; lo/hi for the sequential 32x30 render at RESET
+; --- CHASE v2b: corridor movement + wall collision ---
+T_X:       .res 1     ; target tile col (player walks toward T_X*8, T_Y*8)
+T_Y:       .res 1     ; target tile row
+P_DIR:     .res 1     ; current direction (0=stop 1=R 2=L 3=D 4=U)
+P_WANT:    .res 1     ; direction held this frame (decoded from PAD_STATE)
+CL_PTR:    .res 2     ; scratch: NT_ROWS row-pointer (lo/hi)
+CL_COL:    .res 1     ; scratch: adjacent tile col
+CL_ROW:    .res 1     ; scratch: adjacent tile row
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -356,6 +364,12 @@ _border_right:
   sta P_Y
   cli                  ; NMIs may fire now — the first one applies PPUMASK_M
 
+  lda #2
+  sta T_X               ; target tile = spawn tile (col 2, row 2)
+  lda #2
+  sta T_Y
+  lda #0
+  sta P_DIR             ; start at rest
 MAIN:
   ; --- pattern 12: pacing handshake — let the next NMI run its body ---
   lda #$00
@@ -369,67 +383,48 @@ MAIN:
   ;            (pattern 11); nametable/OAM-shadow data prep is fine here —
   ;            the NMI DMAs OAM every frame.
   ;
-  ; --- CHASE v1: move the player from the D-pad, clamp to the play area,
-  ;     update OAM sprite 0.  PAD_STATE bits (ReadPad rol order):
-  ;     bit0=Right bit1=Left bit2=Down bit3=Up.  The NMI DMAs $0200 every
-  ;     frame, so writing the shadow here is all it takes to move the sprite. ---
-  lda PAD_STATE
-  and #%00000001              ; Right?
-  beq _c_left
+  ; --- CHASE v2b: corridor movement + wall collision.  _move_player (below)
+  ;     walks the player tile-to-tile, turning only where the held direction
+  ;     is open; it also updates OAM sprite 0. ---
+  jsr _move_player
+  jmp MAIN
+
+; ============================================================================
+; CHASE v2b subroutines: corridor movement + wall collision.
+;   P_X/P_Y = sprite pixel position; (T_X,T_Y) = the tile the player walks toward.
+;   On reaching a tile, _mp_decide picks the next direction: turn if the held
+;   direction is open, else keep going if that is open, else stop.  DirOpen tests
+;   the neighbouring tile through the NT_ROWS row-pointers (wall = TILE_WALL).
+;   Direction codes: 1=Right 2=Left 3=Down 4=Up.
+; ============================================================================
+_move_player:
+  lda T_X
+  asl A                   ; T_X*8 = target pixel X
+  asl A
+  asl A
+  cmp P_X
+  bne _mp_move            ; not aligned on X yet -> keep moving
+  lda T_Y
+  asl A                   ; T_Y*8 = target pixel Y
+  asl A
+  asl A
+  cmp P_Y
+  bne _mp_move            ; not aligned on Y yet -> keep moving
+  jsr _mp_decide          ; standing on a tile: choose the next direction
+_mp_move:
+  lda P_DIR
+  beq _mp_oam             ; at rest -> no movement this frame
+  tax
+  lda P_X
   clc
-  lda P_X
-  adc #2
+  adc DIR_DX2,X           ; P_X += dx*2
   sta P_X
-_c_left:
-  lda PAD_STATE
-  and #%00000010              ; Left?
-  beq _c_down
-  sec
-  lda P_X
-  sbc #2
-  sta P_X
-_c_down:
-  lda PAD_STATE
-  and #%00000100              ; Down?
-  beq _c_up
+  lda P_Y
   clc
-  lda P_Y
-  adc #2
+  adc DIR_DY2,X           ; P_Y += dy*2
   sta P_Y
-_c_up:
-  lda PAD_STATE
-  and #%00001000              ; Up?
-  beq _c_clampx
-  sec
-  lda P_Y
-  sbc #2
-  sta P_Y
-_c_clampx:
-  lda P_X                     ; clamp P_X into [8,240]
-  cmp #8
-  bcs _c_clamxh
-  lda #8
-  sta P_X
-_c_clamxh:
-  lda P_X
-  cmp #241
-  bcc _c_clamxl
-  lda #240
-  sta P_X
-_c_clamxl:
-  lda P_Y                     ; clamp P_Y into [8,224]
-  cmp #8
-  bcs _c_clamyh
-  lda #8
-  sta P_Y
-_c_clamyh:
-  lda P_Y
-  cmp #225
-  bcc _c_clamyl
-  lda #224
-  sta P_Y
-_c_clamyl:
-  lda P_Y                     ; OAM sprite 0 = player (y, tile, attr, x)
+_mp_oam:
+  lda P_Y                 ; OAM sprite 0 = player (y, tile 2, attr 0, x)
   sta $0200
   lda #2
   sta $0201
@@ -437,7 +432,108 @@ _c_clamyl:
   sta $0202
   lda P_X
   sta $0203
-  jmp MAIN
+  rts
+
+; ---- _mp_decide: at tile (T_X,T_Y); choose the next direction ----
+; Priority: held input (if its neighbour is open) > keep current dir (if open)
+; > stop.  Commits P_DIR + the new target tile, or P_DIR=0 to halt.
+_mp_decide:
+  lda PAD_STATE
+  and #%00001000          ; Up held?
+  bne _mpd_want4
+  lda PAD_STATE
+  and #%00000100          ; Down held?
+  bne _mpd_want3
+  lda PAD_STATE
+  and #%00000010          ; Left held?
+  bne _mpd_want2
+  lda PAD_STATE
+  and #%00000001          ; Right held?
+  bne _mpd_want1
+  lda #0
+  sta P_WANT
+  jmp _mpd_trywant
+_mpd_want4:
+  lda #4
+  sta P_WANT
+  jmp _mpd_trywant
+_mpd_want3:
+  lda #3
+  sta P_WANT
+  jmp _mpd_trywant
+_mpd_want2:
+  lda #2
+  sta P_WANT
+  jmp _mpd_trywant
+_mpd_want1:
+  lda #1
+  sta P_WANT
+_mpd_trywant:
+  lda P_WANT
+  beq _mpd_trycont        ; no input -> try to keep going
+  ldx P_WANT
+  jsr DirOpen
+  bcc _mpd_trycont        ; neighbour is a wall -> try to keep going
+  ldx P_WANT              ; (DirOpen clobbered X) turn here
+  jmp _mpd_godir
+_mpd_trycont:
+  lda P_DIR
+  beq _mpd_stop           ; nothing held and not moving -> halt
+  ldx P_DIR
+  jsr DirOpen
+  bcc _mpd_stop           ; wall ahead -> halt
+  ldx P_DIR
+_mpd_godir:
+  stx P_DIR               ; commit the direction
+  lda T_Y
+  clc
+  adc DIR_DY,X            ; target row += dy
+  sta T_Y
+  lda T_X
+  clc
+  adc DIR_DX,X            ; target col += dx
+  sta T_X
+  rts
+_mpd_stop:
+  lda #0
+  sta P_DIR
+  rts
+
+; ---- DirOpen: is the tile next to (T_X,T_Y) in direction X open? ----
+;   in:  X = direction (1=R 2=L 3=D 4=U);  base tile (T_X,T_Y)
+;   out: C=1 open, C=0 wall or off-grid.  Clobbers A, X, CL_PTR/CL_COL/CL_ROW.
+DirOpen:
+  lda T_Y
+  clc
+  adc DIR_DY,X
+  sta CL_ROW
+  lda T_X
+  clc
+  adc DIR_DX,X
+  sta CL_COL
+  lda CL_COL
+  cmp #32
+  bcs _do_wall            ; col off-grid (a wrapped negative is >= 32) -> wall
+  lda CL_ROW
+  cmp #30
+  bcs _do_wall            ; row off-grid -> wall
+  lda CL_ROW
+  asl A                   ; row*2 -> index into the .word NT_ROWS table
+  tax
+  lda NT_ROWS,x
+  sta CL_PTR
+  lda NT_ROWS+1,x
+  sta CL_PTR+1
+  ldy CL_COL              ; (zp),y is the only indirect-indexed mode on a 6502
+  lda (CL_PTR),y          ; tile id at (col,row)
+  cmp #TILE_WALL
+  bne _do_open
+_do_wall:
+  clc
+  rts
+_do_open:
+  sec
+  rts
 
 ; ---- wait for start of vblank, then for its end ----
 WaitVBlank:
@@ -568,6 +664,13 @@ PAL_CYCLE: .byte $16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16
 ; ---- CHASE v2: maze tile grid (NT_DATA) + row pointers (NT_ROWS), generated
 ;      by tools/gen_maze.py.  Included here so the labels land in RODATA. ----
 .include "chase_maze.asm"
+
+; ---- CHASE v2b: direction-delta tables (index = dir: 0=none 1=R 2=L 3=D 4=U) ----
+; DIR_DX/DY = one-tile step (target-tile math); DIR_DX2/DY2 = the 2px step (motion).
+DIR_DX:  .byte $00, $01, $FF, $00, $00
+DIR_DY:  .byte $00, $00, $00, $01, $FF
+DIR_DX2: .byte $00, $02, $FE, $00, $00
+DIR_DY2: .byte $00, $00, $00, $02, $FE
 
 ; ============================================================================
 ; CHR ROM (8 KiB): 2bpp planar tiles (rule 5).  Tiles 0..1 emitted; the rest

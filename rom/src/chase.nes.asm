@@ -134,6 +134,8 @@ HUD_FLAG  = $031A
 HUD_TLO   = $031B    ; v6: conversion scratch (remainder + digit)
 HUD_THI   = $031C
 HUD_DIG   = $031D
+SFX_SEQ   = $031E    ; v7: win-jingle sequencer (1 = note 1 on, note 2 pending)
+SFX_T     = $031F    ; v7: frames until note 2
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -491,11 +493,24 @@ _di_next:
   sta SCORE_LO           ; v6: score starts at 0
   sta SCORE_HI
   sta HUD_FLAG           ; v6: nothing queued for the NMI
+  sta SFX_SEQ            ; v7: jingle sequencer idle
+  sta SFX_T
+  lda #$01
+  sta $4015              ; v7: enable pulse 1 (RESET-top $4015=0 already muted)
 MAIN:
   ; --- pattern 12: pacing handshake — let the next NMI run its body ---
   lda #$00
   sta GATE
   jsr WaitVBlank              ; frame pacing: vblank start -> vblank end
+  ; --- v7: win-jingle sequencer (runs even while WIN-frozen) ---
+  lda SFX_SEQ
+  beq _sfx_tick
+  dec SFX_T
+  bne _sfx_tick
+  jsr SfxWin2
+  lda #0
+  sta SFX_SEQ
+_sfx_tick:
   ; === GAME LOGIC HOOK ===
   ; Runs once per frame, after the NMI has sampled input for this frame.
   ;   input:   PAD_STATE = held buttons, PAD_EDGE = just pressed (pattern 13)
@@ -631,6 +646,9 @@ _mp_eat:
   lda SCORE_HI
   adc #0
   sta SCORE_HI
+  jsr SfxEat             ; v7: waka blip - BEFORE the win check so the
+                         ;   winning bite's SfxWin1 overwrite is inaudible;
+                         ;   normal bites just blip (length counter ends it)
   sec
   lda DOTS_LO
   sbc #1
@@ -643,6 +661,11 @@ _mpe_chk:
   bne _mpe_queue          ; dots remain
   lda #1
   sta WIN_FLAG            ; last dot eaten - you win!
+  jsr SfxWin1             ; v7: jingle note 1; the MAIN tick queues note 2
+  lda #12
+  sta SFX_T
+  lda #1
+  sta SFX_SEQ
 _mpe_queue:
   lda T_Y
   and #$07
@@ -830,8 +853,11 @@ _cg_x:
 _cg_y:
   cmp #7
   bcs _me_done
+  lda GAME_OVER
+  bne _me_done           ; v7: already caught - don't re-fire the sting
   lda #1
   sta GAME_OVER          ; caught!
+  jsr SfxOver            ; v7: low sting (length counter ends it)
 _me_done:
   rts
 
@@ -1023,6 +1049,59 @@ _hu_d_done:
   sta HUDQ+3
   lda #1
   sta HUD_FLAG           ; NMI pushes the four tiles in vblank
+  rts
+
+; ---------------------------------------------------------------------------
+; APU sound effects (pulse 1) - v7.  $4000=%1001_1111: 50% duty, length runs,
+; constant volume, vol=$0F  $4001=$08: sweep off.  $4002=freq-lo,
+; $4003=(len-idx<<3)|freq-hi;  freq = 111860.795/(curfreq+1).  Recipes copied
+; from defender.nes (FCEUX sound.get()-verified).  The hardware length counter
+; ends each note - no mute timer needed; retriggering $4003 mid-note (eating)
+; restarts it, so the eat blip sounds continuous while you chew dots.
+; nesemu ignores $4000-$4017: code-safe there, real audio on FCEUX.
+; ---------------------------------------------------------------------------
+SfxEat:                       ; dot eaten: mid blip ~658 Hz (defender SfxKill)
+  lda #$9F
+  sta $4000
+  lda #$08
+  sta $4001
+  lda #$A9                 ; curfreq=$A9 -> ~658 Hz
+  sta $4002
+  lda #$10                 ; length idx 2 (short), freq-hi 0
+  sta $4003
+  rts
+
+SfxOver:                      ; caught: low tone ~120 Hz (defender SfxOver)
+  lda #$9F
+  sta $4000
+  lda #$08
+  sta $4001
+  lda #$A3                 ; curfreq=$3A3 -> ~120 Hz
+  sta $4002
+  lda #$23                 ; length idx 4 (longer), freq-hi 3
+  sta $4003
+  rts
+
+SfxWin1:                      ; win jingle note 1: ~881 Hz (defender SfxShoot)
+  lda #$9F
+  sta $4000
+  lda #$08
+  sta $4001
+  lda #$7E                 ; curfreq=$7E -> ~881 Hz
+  sta $4002
+  lda #$20                 ; length idx 4, freq-hi 0
+  sta $4003
+  rts
+
+SfxWin2:                      ; win jingle note 2: ~1316 Hz
+  lda #$9F
+  sta $4000
+  lda #$08
+  sta $4001
+  lda #$54                 ; curfreq=$54 -> ~1316 Hz
+  sta $4002
+  lda #$20                 ; length idx 4, freq-hi 0
+  sta $4003
   rts
 
 ; ---- wait for start of vblank, then for its end ----

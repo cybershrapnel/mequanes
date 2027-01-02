@@ -107,6 +107,18 @@ TILE_DOT     = $04
 DOTRM_FLAG   = $0300   ; v2c: main loop flags a dot; NMI blanks it
 DOTRM_LO     = $0301   ; nametable cell lo ($2000 + T_Y*32 + T_X)
 DOTRM_HI     = $0302   ; nametable cell hi
+; ---- CHASE v3: enemy state (free RAM $0303+; the ZEROPAGE segment is full) ----
+E_X       = $0303   ; enemy pixel X
+E_Y       = $0304   ; enemy pixel Y
+ET_X      = $0305   ; enemy target tile col
+ET_Y      = $0306   ; enemy target tile row
+E_DIR     = $0307   ; enemy direction (0=stop 1=R 2=L 3=D 4=U)
+E_BEST    = $0308   ; AI: best (lowest) distance found so far
+E_BESTDIR = $0309   ; AI: direction that gives E_BEST
+E_ROW     = $030A   ; AI scratch: candidate tile row
+E_COL     = $030B   ; AI scratch: candidate tile col
+E_TMPDIR  = $030C   ; AI scratch: direction under test
+E_D1      = $030D   ; AI scratch: |dx|
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -233,6 +245,13 @@ _zero_oam_src:
   lda #$11
   sta PPUADDR
   lda #$30
+  sta PPUDATA
+  ; ---- CHASE v3: sprite palette 1 color 1 = cyan ($3F15): the CHASE enemy ----
+  lda #$3F
+  sta PPUADDR
+  lda #$15
+  sta PPUADDR
+  lda #$19
   sta PPUDATA
 
   ; ---- CHASE v2: render the maze nametable from NT_DATA (rule 4) ----
@@ -377,6 +396,17 @@ _border_right:
   sta T_Y
   lda #0
   sta P_DIR             ; start at rest
+  ; ---- CHASE v3: enemy spawns bottom-right (tile 24,26), opposite the player ----
+  lda #192               ; 24*8
+  sta E_X
+  lda #208               ; 26*8
+  sta E_Y
+  lda #24
+  sta ET_X
+  lda #26
+  sta ET_Y
+  lda #0
+  sta E_DIR              ; AI picks the first direction on frame 1
 MAIN:
   ; --- pattern 12: pacing handshake — let the next NMI run its body ---
   lda #$00
@@ -394,6 +424,7 @@ MAIN:
   ;     walks the player tile-to-tile, turning only where the held direction
   ;     is open; it also updates OAM sprite 0. ---
   jsr _move_player
+  jsr _move_enemy         ; CHASE v3: the enemy hunts the player
   jmp MAIN
 
 ; ============================================================================
@@ -568,6 +599,138 @@ _do_open:
   sec
   rts
 
+; ============================================================================
+; CHASE v3: the enemy.  Same corridor movement as the player, but the next
+; direction comes from AI instead of the d-pad: standing on a tile it picks
+; the open neighbour that minimises Manhattan distance to the player (greedy
+; chase).  Renders as OAM sprite 1, sprite palette 1 (cyan).
+; ============================================================================
+_move_enemy:
+  lda ET_X
+  asl A                   ; ET_X*8 = target pixel X
+  asl A
+  asl A
+  cmp E_X
+  bne _me_move
+  lda ET_Y
+  asl A                   ; ET_Y*8 = target pixel Y
+  asl A
+  asl A
+  cmp E_Y
+  bne _me_move
+  jsr _me_decide          ; on a tile: AI chooses the next direction
+_me_move:
+  lda E_DIR
+  beq _me_oam             ; stopped: no movement this frame
+  tax
+  lda E_X
+  clc
+  adc DIR_DX2,X
+  sta E_X
+  lda E_Y
+  clc
+  adc DIR_DY2,X
+  sta E_Y
+_me_oam:
+  lda E_Y                 ; OAM sprite 1 = y, tile, attr, x
+  sta $0204
+  lda #2
+  sta $0205
+  lda #1                  ; attr palette bits = sprite palette 1 (cyan)
+  sta $0206
+  lda E_X
+  sta $0207
+  rts
+
+; ---- _me_decide: greedy chase - open direction closest to the player ----
+_me_decide:
+  lda #$FF
+  sta E_BEST              ; best distance = 255 (nothing beats it)
+  lda #0
+  sta E_BESTDIR           ; best direction = 0 (none chosen yet)
+  ldx #1
+  jsr EN_TRY
+  ldx #2
+  jsr EN_TRY
+  ldx #3
+  jsr EN_TRY
+  ldx #4
+  jsr EN_TRY
+  lda E_BESTDIR
+  beq _me_stuck           ; no open neighbour (dead end)
+  sta E_DIR
+  ldx E_DIR               ; step the target tile one over in E_DIR
+  lda ET_Y
+  clc
+  adc DIR_DY,X
+  sta ET_Y
+  lda ET_X
+  clc
+  adc DIR_DX,X
+  sta ET_X
+  rts
+_me_stuck:
+  lda #0
+  sta E_DIR               ; dead end: hold position this frame
+  rts
+
+; ---- EN_TRY: X = direction.  If the neighbouring tile (from ET_X,ET_Y) is
+;      open, measure its Manhattan distance to the player tile (T_X,T_Y) and
+;      keep the direction if it beats E_BEST.  Uses CL_PTR (free during the
+;      enemy's turn) for the row-pointer read. ----
+EN_TRY:
+  stx E_TMPDIR            ; remember the direction (X is reused below)
+  lda ET_Y
+  clc
+  adc DIR_DY,X
+  sta E_ROW
+  lda ET_X
+  clc
+  adc DIR_DX,X
+  sta E_COL
+  lda E_COL
+  cmp #32
+  bcs EN_try_ret          ; off-grid
+  lda E_ROW
+  cmp #30
+  bcs EN_try_ret
+  lda E_ROW
+  asl A                   ; row*2 -> index into the .word NT_ROWS table
+  tax
+  lda NT_ROWS,x
+  sta CL_PTR
+  lda NT_ROWS+1,x
+  sta CL_PTR+1
+  ldy E_COL
+  lda (CL_PTR),y          ; tile id at (col,row)
+  cmp #TILE_WALL
+  beq EN_try_ret          ; wall -> not a candidate
+  sec                     ; |E_COL - T_X|
+  lda E_COL
+  sbc T_X
+  bpl EN_dx_ok
+  eor #$FF
+  clc
+  adc #1
+EN_dx_ok:
+  sta E_D1
+  sec                     ; |E_ROW - T_Y|
+  lda E_ROW
+  sbc T_Y
+  bpl EN_dy_ok
+  eor #$FF
+  clc
+  adc #1
+EN_dy_ok:
+  clc
+  adc E_D1                ; distance = |dx| + |dy|
+  cmp E_BEST
+  bcs EN_try_ret          ; not better than the best so far
+  sta E_BEST
+  lda E_TMPDIR
+  sta E_BESTDIR
+EN_try_ret:
+  rts
 ; ---- wait for start of vblank, then for its end ----
 WaitVBlank:
   lda PPUSTATUS

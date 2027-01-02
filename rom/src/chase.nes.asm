@@ -120,6 +120,8 @@ E_COL     = $030B   ; AI scratch: candidate tile col
 E_TMPDIR  = $030C   ; AI scratch: direction under test
 E_D1      = $030D   ; AI scratch: |dx|
 GAME_OVER = $030E   ; v3c: set when the enemy catches the player
+E_LAST      = $030F   ; v3d: direction of the enemy's last move (0=none)
+E_ALLOW_REV = $0310   ; v3d: 1 = U-turns allowed in this scan (pass 2)
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -409,6 +411,8 @@ _border_right:
   lda #0
   sta E_DIR              ; AI picks the first direction on frame 1
   sta GAME_OVER          ; not caught (yet)
+  sta E_LAST             ; no last move yet (REV[0]=0 excludes nothing)
+  sta E_ALLOW_REV
 MAIN:
   ; --- pattern 12: pacing handshake — let the next NMI run its body ---
   lda #$00
@@ -683,23 +687,29 @@ _me_done:
   rts
 
 
-; ---- _me_decide: greedy chase - open direction closest to the player ----
+; ---- _me_decide: chase with a no-U-turn rule.  Pass 1 scans for the open
+;      neighbour closest to the player EXCLUDING the reversal of the last
+;      move; only a dead end (nothing legal open) falls through to pass 2,
+;      which allows the U-turn. ----
+REV:        .byte $00,$02,$01,$04,$03   ; reverse of dir 0/1(R)/2(L)/3(D)/4(U)
 _me_decide:
-  lda #$FF
-  sta E_BEST              ; best distance = 255 (nothing beats it)
   lda #0
-  sta E_BESTDIR           ; best direction = 0 (none chosen yet)
-  ldx #1
-  jsr EN_TRY
-  ldx #2
-  jsr EN_TRY
-  ldx #3
-  jsr EN_TRY
-  ldx #4
-  jsr EN_TRY
+  sta E_ALLOW_REV         ; pass 1: no U-turns
+  jsr _me_scan
   lda E_BESTDIR
-  beq _me_stuck           ; no open neighbour (dead end)
+  bne _me_commit
+  lda #1
+  sta E_ALLOW_REV         ; pass 2: dead end -> U-turn allowed
+  lda #$FF
+  sta E_BEST
+  lda #0
+  sta E_BESTDIR
+  jsr _me_scan
+_me_commit:
+  lda E_BESTDIR
+  beq _me_stuck           ; nowhere to go at all (can't happen in a maze)
   sta E_DIR
+  sta E_LAST              ; remember it: the next scan must not reverse this
   ldx E_DIR               ; step the target tile one over in E_DIR
   lda ET_Y
   clc
@@ -714,6 +724,16 @@ _me_stuck:
   lda #0
   sta E_DIR               ; dead end: hold position this frame
   rts
+_me_scan:
+  ldx #1
+  jsr EN_TRY
+  ldx #2
+  jsr EN_TRY
+  ldx #3
+  jsr EN_TRY
+  ldx #4
+  jsr EN_TRY
+  rts
 
 ; ---- EN_TRY: X = direction.  If the neighbouring tile (from ET_X,ET_Y) is
 ;      open, measure its Manhattan distance to the player tile (T_X,T_Y) and
@@ -721,6 +741,14 @@ _me_stuck:
 ;      enemy's turn) for the row-pointer read. ----
 EN_TRY:
   stx E_TMPDIR            ; remember the direction (X is reused below)
+  lda E_ALLOW_REV
+  bne EN_try_go
+  ldx E_LAST
+  lda REV,x
+  cmp E_TMPDIR
+  beq EN_try_ret          ; would reverse the last move -> skip in pass 1
+  ldx E_TMPDIR            ; restore the direction in X
+EN_try_go:
   lda ET_Y
   clc
   adc DIR_DY,X

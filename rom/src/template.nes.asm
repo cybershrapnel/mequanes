@@ -57,7 +57,7 @@
 ;      ZP, scroll in ZP).  This makes the rule-9 T-latch race impossible by
 ;      construction — runner.nes hit exactly that race during screen
 ;      transitions; this design kills the whole bug class.
-;  12. FRAME-PACING GATE.  NMI sets GATE=*** when it runs its body; the main
+;  12. FRAME-PACING GATE.  NMI sets GATE=$00 when it runs its body; the main
 ;      loop clears GATE each iteration; `lda GATE; bne done` skips the body
 ;      if it already ran.  BombSweeper uses this because its busy-wait loop
 ;      can miss vblanks — the gate degrades gracefully (a skipped frame)

@@ -21,6 +21,19 @@ from `template.nes.asm` (BUILD_OK; nesemu renders; exit 0) — the maker's "star
 `nesemu.py`'s check runs a hardcoded "MEQUANES text region" probe (nesemu.py:892, row 14 cols 12-19) that prints
 informational `text-region mismatches` for any ROM not painting that exact text (the template + the five games);
 it still exits 0 — noise, not a ROM bug.
+**NEW 2027-01-02: SIXTH GENRE STARTED — CHASE (a maze-chase, Pac-Man-like).** `mk.py new chase`
+scaffolded `rom/src/chase.nes.asm` from the template. **v1 = a D-pad-movable player** (the first step of
+a maze-chase: grid maze + collecting dots + a pursuing enemy come in later versions). Implementation:
+PPUMASK_M `%00001010`→`%00011010` (BG+sprites — bit4 is the sprite-enable in nesemu, matching runner +
+EVE); sprite palette 0 color1 = `$30` (white) at `$3F11`; CHR tile 2 = solid 8×8 player (plane0 `$FF`,
+plane1 `$00` → color 1); ZP `P_X=$0F`/`P_Y=$10`; MAIN-loop hook reads PAD_STATE (bit0=R bit1=L bit2=D
+bit3=U), moves the player ±2px/frame, clamps to the play area X[8,240]/Y[8,224], and writes OAM sprite 0
+(y,tile,attr,x at `$0200`) — the NMI DMAs `$0200` every frame so the shadow write is all it takes.
+**VERIFIED on webui + nesemu (real emulation, not just probes):** boots clean; baseline P_X/P_Y = 120/116;
+RIGHT → P_X 120→178→**clamps exactly at 240**; UP → P_Y 116→78; LEFT → P_X →182; DOWN → P_Y →154; and the
+white player sprite is vision-confirmed on-screen at right-of-center mid-height. Also fixed a pre-existing
+`***` comment corruption in `template.nes.asm` line 60 (`GATE=***` → `GATE=$00`) — the template is the
+source every scaffold copies, so this keeps future `mk.py new` output clean.
 `rom/build/runner.nes` = side-scrolling dodge runner, ZP map verified against the $0300-$030B probe
 mirrors; movement/clamps/streaming/dodge-score/speed-ramp/hit/invuln/game-over/win/end-reset all covered.
 `tools/runnercheck.py` fixed (was screenshotting the TITLE screen — now holds START to reach PLAY) and

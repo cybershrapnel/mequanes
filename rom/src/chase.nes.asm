@@ -122,6 +122,10 @@ E_D1      = $030D   ; AI scratch: |dx|
 GAME_OVER = $030E   ; v3c: set when the enemy catches the player
 E_LAST      = $030F   ; v3d: direction of the enemy's last move (0=none)
 E_ALLOW_REV = $0310   ; v3d: 1 = U-turns allowed in this scan (pass 2)
+DOTS_LO   = $0311   ; v4: dots remaining (16-bit lo/hi)
+DOTS_HI   = $0312
+WIN_FLAG  = $0313   ; v4: set when the last dot is eaten
+DOTMAP    = $0400   ; v4: 960B map, 1=dot present, 0=wall or eaten
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -386,6 +390,55 @@ _border_right:
   lda #32
   sta MTIMER
   sta MRELOAD
+  ; ---- v4: init DOTMAP (1=dot on open tiles, 0 elsewhere) + count DOTS ----
+  lda #<NT_DATA
+  sta MZPTR
+  lda #>NT_DATA
+  sta MZPTR+1
+  lda #<DOTMAP
+  sta CL_PTR
+  lda #>DOTMAP
+  sta CL_PTR+1
+  lda #0
+  sta DOTS_LO
+  sta DOTS_HI
+  ldx #30                 ; 30 rows
+_di_row:
+  ldy #$00
+_di_col:
+  lda (MZPTR),y           ; NT_DATA: 0=open, 3=wall
+  bne _di_wall
+  inc DOTS_LO             ; open: one more dot
+  bne _di_dot
+  inc DOTS_HI
+_di_dot:
+  lda #1
+  sta (CL_PTR),y          ; DOTMAP=1: dot present
+  jmp _di_next
+_di_wall:
+  lda #0
+  sta (CL_PTR),y          ; DOTMAP=0: wall
+_di_next:
+  iny
+  cpy #32
+  bne _di_col
+  clc
+  lda MZPTR
+  adc #32
+  sta MZPTR
+  lda MZPTR+1
+  adc #0
+  sta MZPTR+1
+  clc
+  lda CL_PTR
+  adc #32
+  sta CL_PTR
+  lda CL_PTR+1
+  adc #0
+  sta CL_PTR+1
+  dex
+  bne _di_row
+
   ; ---- CHASE v2: player spawns on the maze start tile (col 2, row 2) ----
   lda #16
   sta P_X
@@ -430,10 +483,29 @@ MAIN:
   ;     walks the player tile-to-tile, turning only where the held direction
   ;     is open; it also updates OAM sprite 0. ---
   lda GAME_OVER
+  bne _caught_blink
+  lda WIN_FLAG
   beq _main_live
-  ; --- v3c: caught - freeze the world, blink the enemy ---
+  ; --- v4: all dots eaten - freeze the world, blink the PLAYER ---
   lda FRAME
   and #%00000100         ; blink: shown every other 4-frame window
+  bne _win_hide
+  lda P_Y                 ; redraw the player at its frozen spot
+  sta $0200
+  lda #2
+  sta $0201
+  lda #0
+  sta $0202
+  lda P_X
+  sta $0203
+  jmp MAIN
+_win_hide:
+  lda #$F0
+  sta $0200               ; y off-screen -> hidden
+  jmp MAIN
+_caught_blink:
+  lda FRAME               ; caught: blink the enemy instead
+  and #%00000100
   bne _caught_hide
   jsr _me_oam             ; redraw the enemy at its frozen spot
   jmp MAIN
@@ -493,20 +565,54 @@ _mp_oam:
   sta $0203
   rts
 
-; ---- _mp_eat: queue removal of the dot under the player ----
-;   Called when the player stands on a tile.  Computes the nametable
-;   address of (T_X,T_Y) and flags the NMI to blank it (rule 9).
+; ---- _mp_eat: eat the dot under the player (v4: counted) ----
+;   Runs when the player stands on a tile.  DOTMAP[cell] says if a dot is
+;   still there: mark it eaten, decrement DOTS (16-bit), queue the nametable
+;   blank via the NMI (rule 9), and raise WIN_FLAG when the count hits zero.
 _mp_eat:
+  lda T_Y
+  lsr A
+  lsr A
+  lsr A                   ; T_Y>>3
+  clc
+  adc #$04
+  sta CL_PTR+1            ; DOTMAP row hi = $04 + (T_Y>>3)
   lda T_Y
   and #$07
   asl A
   asl A
   asl A
   asl A
+  asl A                   ; (T_Y&7)*32
+  sta CL_PTR              ; DOTMAP row lo (base $0400)
+  ldy T_X
+  lda (CL_PTR),y          ; DOTMAP[cell]: 1=dot here, 0=wall/eaten
+  beq _mpe_done           ; nothing to eat
+  lda #0
+  sta (CL_PTR),y          ; mark eaten (revisits never double-count)
+  sec
+  lda DOTS_LO
+  sbc #1
+  sta DOTS_LO
+  bcs _mpe_chk            ; no borrow
+  dec DOTS_HI             ; borrow out of the low byte
+_mpe_chk:
+  lda DOTS_LO
+  ora DOTS_HI
+  bne _mpe_queue          ; dots remain
+  lda #1
+  sta WIN_FLAG            ; last dot eaten - you win!
+_mpe_queue:
+  lda T_Y
+  and #$07
   asl A
+  asl A
+  asl A
+  asl A
+  asl A                   ; (T_Y&7)*32
   clc
   adc T_X
-  sta DOTRM_LO
+  sta DOTRM_LO            ; nametable cell $2000+T_Y*32+T_X
   lda T_Y
   lsr A
   lsr A
@@ -515,7 +621,8 @@ _mp_eat:
   adc #$20
   sta DOTRM_HI
   lda #1
-  sta DOTRM_FLAG
+  sta DOTRM_FLAG          ; NMI blanks the cell in vblank
+_mpe_done:
   rts
 
 ; ---- _mp_decide: at tile (T_X,T_Y); choose the next direction ----

@@ -9,7 +9,7 @@
 
 Everything here was built by an AI (Hermes) driving a real 6502 toolchain and verified on
 two emulators — a fast deterministic simulator (`nesemu.py`) and FCEUX (hardware-accurate
-PPU). The result: **five complete games + a test-ROM suite + a self-play AI that both
+PPU). The result: **six complete games + a test-ROM suite + a self-play AI that both
 plays the games and finds their bugs.**
 
 ---
@@ -44,6 +44,7 @@ python tools/mk.py fceu mygame         # FCEUX cross-check probe
 python tools/mk.py all mygame          # build + check + fceu in one shot
 
 python tools/sweep_eve.py              # the 29-test regression suite
+python tools/sweep_all.py              # build + sweep ALL SIX games — the one-command health check
 python tools/test_eve_autopilot.py     # heuristic AI playtester clears the full stage
 python tools/eve_agent.py 25           # train the neural agent (25 generations)
 
@@ -418,7 +419,7 @@ reach** — exactly the kind of bug an AI ROM maker's own testing has to catch.
 
 ## Part VII — The games, case study by case study
 
-Five complete games + a test-ROM suite, all in assembly, all verified on both emulators.
+Six complete games + a test-ROM suite, all in assembly, all verified on both emulators.
 
 ### 🧗 TO THE TOP (`platform.nes`) — the platformer
 
@@ -507,6 +508,60 @@ paddle/ball/paddlebounce/bricks/lives/win/hud) run after every change, plus FCEU
 confirming the brick wall and the "00" score HUD. Snapshots `breakout_v2..v7` are kept in
 `rom/posterity/`. Like the others, it's one example of the AI ROM maker working — not the
 project's purpose.
+
+### 👻 CHASE (`chase.nes`) — the maze chaser
+
+A complete Pac-Man-style maze chase — the sixth game and sixth genre — built incrementally
+from template v2, v1→v7, each layer added **without touching the previous one**: D-pad
+movement → generated maze → corridor navigation → dots → a greedy hunter → catch freeze →
+no-U-turn AI → dot counter + WIN → score HUD → restart → APU sound. **What it does:** a
+braided 29×27-tile maze (recursive-backtracker generator, `tools/gen_maze.py`) → the player
+walks tile-to-tile (2px/frame, turning only where the held direction is open) → 368 dots
+line every corridor → a green hunter spawns opposite and converges with Manhattan-greedy +
+no-U-turn logic → being caught freezes the world and blinks the enemy → clearing the maze
+freezes and blinks the player with a two-note win jingle → a 4-digit score plaque sits on
+the top border → Start restarts from any end state. **The lessons it taught:**
+- **Maze generation is a one-shot tool, not runtime code.** `tools/gen_maze.py` runs a
+  recursive backtracker on a 14×13 cell grid → a 29×27-tile maze centered in 32×30, then
+  **braids** it (dead ends removed — essential for a chase game: a dead end is a free kill
+  for the hunter). The maze is emitted as `chase_maze.asm` (NT_DATA + row pointers) and
+  `.include`d into RODATA.
+- **Target-tile navigation beats per-pixel collision.** Both movers carry (pixel X/Y) + a
+  target tile (T_X/T_Y): move 2px toward the target; on arrival, decide the next direction
+  (held input > keep going > stop). Wall tests are a single tile read through row pointers
+  (`(zp),y` — the 6502's only indirect-indexed mode). Turning and axis-locking fall out free.
+- **A greedy hunter needs a no-U-turn rule.** Pure Manhattan greedy dithered at junctions
+  (600 frames closed 46→20 tiles, never catching an idle player). Remembering the last move
+  and excluding its reversal — a two-pass scan where pass 1 forbids U-turns and dead ends
+  fall through to pass 2 — made it lethal: an idle player is caught inside 600 frames.
+- **Gameplay tile edits go through the NMI (rule 9).** Eating queues the nametable cell in
+  RAM; the NMI blanks it in vblank and re-asserts scroll. Per-tile eat state lives in a
+  960B RAM map (DOTMAP), so revisits never double-count.
+- **The hardware length counter is a sound engine.** The eat blip (~658 Hz, length idx 2 ≈
+  10.5 frames) outlives the ~4-frame eat cadence, so retriggering `$4003` per dot yields a
+  continuous waka-chew that goes silent when you stop — no mute timer anywhere. The caught
+  sting fires only on the GAME_OVER 0→1 transition (the blink path re-runs the catch check
+  every other frame; unguarded it would drone permanently). The win jingle sequences two
+  notes off a 12-frame countdown in the MAIN tick *before* the freeze branches, so it
+  completes during the WIN freeze.
+- **Last `$4003` write wins.** The winning bite originally played the eat blip *after* the
+  win trigger — FCEUX `sound.get()` measured the jingle as 658→1316 instead of 881→1316.
+  Moving the blip before the win check fixed it: the accurate emulator heard a bug nesemu
+  couldn't.
+- **One font, reused everywhere.** The 7×7 digit glyphs are CHR tiles 5–14 with both planes
+  set → BG color 3 (peach, the same accent as the dots); `_hud_update` splits SCORE by
+  repeated subtraction and the NMI pushes the four tiles to the plaque in vblank. The plaque
+  draws *after* the checker border, which overwrites row 0 — ordering matters.
+
+**Verified:** a 66-check nesemu regression suite (`tools/sweep_chase.py` → `test_chase.py`)
+covering init / maze / eat-counting / HUD / movement / AI / catch / win / restart / sound
+state, with CHR-derived pixel censuses ("0090" strokes = exactly 114 px), plus FCEUX probes:
+boot + movement/eat passes pixel-exact against nesemu (`probe23.lua`) and `sound.get()`
+confirming all three sounds — 658 / 120 / 880→1316 Hz (`probe24.lua`). **Hardware-class
+finding:** FCEUX RAM powers up `$FF` (nesemu zeroes everything) — the RESET init-hygiene
+chain is load-bearing: without it the game would freeze at boot on FCEUX-class hardware.
+Snapshots `chase_v2b..v7` (nine builds) are kept in `rom/posterity/`. Like the others, it's
+one example of the AI ROM maker working — not the project's purpose.
 
 ### 🩸 EVE (`eve.nes`) — the big one (one game of several)
 
@@ -774,7 +829,7 @@ The two Hermes skills that encode this whole workflow are in [`hermes-skills/`](
 ```
 mequanes/
 ├── rom/
-│   ├── src/                   assembly source for every game (platform, runner, eve, + harnesses)
+│   ├── src/                   assembly source for every game (platform, runner, defender, breakout, eve, chase, + harnesses)
 │   ├── build/                 built ROMs + FCEUX probes (.lua) + the trained agent net
 │   └── posterity/             every milestone snapshot (never deleted)
 ├── tools/                     builder (mk.py), test sweep, disassembler, RE + debug tools
@@ -806,6 +861,7 @@ mequanes/
 | `defender_v1..v11.nes` | The 👾 DEFENDER arcade shooter — built incrementally v1→v11 (ship → weapon → invader → explosion → waves → game-over card → sound → dive attacks); v11 is current |
 | `breakout_v2..v7.nes` | 🧱 The BREAKOUT brick breaker — built incrementally v2→v7 (paddle → ball → bounce → 96-brick wall + score → lives/game-over → WIN@96 → score HUD); v7 is current |
 | `runner_v1.nes` | 🏃 The DODGE score-attack dodger — TITLE → PLAY → GAME OVER / WIN state machine, obstacle dodge + speed ramp + hit/invuln, full sound identity (its only snapshot — DODGE was committed complete before versioned snapshots began) |
+| `chase_v2b..v7.nes` | 👻 The CHASE maze chaser — built incrementally v2b→v7 (maze + corridor movement → dots → greedy hunter → catch/win freeze → counter+WIN → score HUD → restart → APU sound); v7 is current |
 
 ### Documentation map
 

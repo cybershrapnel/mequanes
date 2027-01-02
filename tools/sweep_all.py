@@ -5,7 +5,7 @@
 # way to verify a fresh clone on another machine.
 #
 # Usage:
-#   python tools/sweep_all.py                # build + sweep all five games
+#   python tools/sweep_all.py                # build + sweep all six games
 #   python tools/sweep_all.py --only runner  # just one game
 #   python tools/sweep_all.py --list         # show the game list, then exit
 #   python tools/sweep_all.py --no-build     # skip builds (sweep existing ROMs)
@@ -24,6 +24,7 @@ GAMES = [
     ("breakout", "sweep_breakout"),
     ("platform", "sweep_platform"),
     ("runner",   "sweep_runner"),
+    ("chase",    "sweep_chase"),
 ]
 
 BUILD_TIMEOUT = 120

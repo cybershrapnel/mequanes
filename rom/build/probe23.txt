@@ -1,0 +1,8 @@
+settled @fc=29: P_X=16 DOTS=111 SCORE=10 GO=0 WIN=0
+after RIGHT 80f @fc=109:
+  P_X=80 P_Y=16
+  DOTS=103,1
+  SCORE=90,0
+  GO=0 WIN=0
+  E_X=120 E_Y=144 E_DIR=2
+fbemu.raw written

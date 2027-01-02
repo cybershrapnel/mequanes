@@ -103,6 +103,10 @@ OAMDMA    = $4014
 TILE_BLANK   = $00
 TILE_CHECKER = $01
 TILE_WALL    = $03
+TILE_DOT     = $04
+DOTRM_FLAG   = $0300   ; v2c: main loop flags a dot; NMI blanks it
+DOTRM_LO     = $0301   ; nametable cell lo ($2000 + T_Y*32 + T_X)
+DOTRM_HI     = $0302   ; nametable cell hi
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -211,7 +215,7 @@ _zero_oam_src:
   sta PPUDATA
   ; BG palette 0 colors 1..3 at $3F01-$3F03 (auto-increment after each write):
   ;   color1 = $16 red-orange (cycled by the NMI), color2 = $06 dark red,
-  ;   color3 = $00 gray.  Palettes 1..3 would be at +4 bytes each; the
+  ;   color3 = $36 peach (the dots).  Palettes 1..3 would be at +4 bytes each; the
   ;   attribute table below is all-zero so everything uses palette 0.
   lda #$3F
   sta PPUADDR
@@ -221,7 +225,7 @@ _zero_oam_src:
   sta PPUDATA
   lda #$06
   sta PPUDATA
-  lda #$00
+  lda #$36
   sta PPUDATA
   ; ---- sprite palette 0 color 1 = white ($3F11): the CHASE player ----
   lda #$3F
@@ -246,7 +250,10 @@ _zero_oam_src:
 _nt_row:
   ldy #$00
 _nt_col:
-  lda (MZPTR),y           ; tile index for this cell
+  lda (MZPTR),y           ; NT_DATA (0=open, 3=wall)
+  bne _nt_wrtile          ; wall (nonzero) -> write as-is
+  lda #TILE_DOT           ; open (zero) -> draw the dot tile
+_nt_wrtile:
   sta PPUDATA
   iny
   cpy #32
@@ -410,6 +417,7 @@ _move_player:
   asl A
   cmp P_Y
   bne _mp_move            ; not aligned on Y yet -> keep moving
+  jsr _mp_eat             ; eat the dot under this tile (NMI blanks it)
   jsr _mp_decide          ; standing on a tile: choose the next direction
 _mp_move:
   lda P_DIR
@@ -432,6 +440,31 @@ _mp_oam:
   sta $0202
   lda P_X
   sta $0203
+  rts
+
+; ---- _mp_eat: queue removal of the dot under the player ----
+;   Called when the player stands on a tile.  Computes the nametable
+;   address of (T_X,T_Y) and flags the NMI to blank it (rule 9).
+_mp_eat:
+  lda T_Y
+  and #$07
+  asl A
+  asl A
+  asl A
+  asl A
+  asl A
+  clc
+  adc T_X
+  sta DOTRM_LO
+  lda T_Y
+  lsr A
+  lsr A
+  lsr A
+  clc
+  adc #$20
+  sta DOTRM_HI
+  lda #1
+  sta DOTRM_FLAG
   rts
 
 ; ---- _mp_decide: at tile (T_X,T_Y); choose the next direction ----
@@ -601,6 +634,23 @@ NMI:
   lda #$02
   sta OAMDMA
   ; --- pattern 13: sample the controller + compute just-pressed edges ---
+  ; --- CHASE v2c: blank a dot the main loop flagged (rule 9) ---
+  lda DOTRM_FLAG
+  beq _nmi_nodot
+  lda DOTRM_HI
+  sta PPUADDR
+  lda DOTRM_LO
+  sta PPUADDR
+  lda #TILE_BLANK
+  sta PPUDATA
+  lda #0
+  sta DOTRM_FLAG
+  ; re-assert scroll so the $2006/$2007 write can't offset rendering
+  lda SCROLL_X
+  sta PPUSCROLL
+  lda SCROLL_Y
+  sta PPUSCROLL
+_nmi_nodot:
   jsr ReadPad
   ; --- pattern 14: master timer fan-out ---
   dec MTIMER
@@ -697,6 +747,10 @@ DIR_DY2: .byte $00, $00, $00, $02, $FE
 ;      so it draws with the BG palette (red), not the sprite palette (white).
   .byte $FF,$FF, $FF,$FF, $FF,$FF, $FF,$FF
   .byte $00,$00, $00,$00, $00,$00, $00,$00
+
+; tile 4: CHASE dot - 2x2 centered square, BG color 3 (peach $36).
+  .byte $00,$00, $00,$18, $18,$00, $00,$00
+  .byte $00,$00, $00,$18, $18,$00, $00,$00
 
 ; ============================================================================
 ; EXTENDING THIS TEMPLATE

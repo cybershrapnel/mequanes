@@ -102,6 +102,7 @@ OAMDMA    = $4014
 ; ---- tile indices ----
 TILE_BLANK   = $00
 TILE_CHECKER = $01
+TILE_WALL    = $03
 
 ; ---- zero-page variables (nes.cfg places ZEROPAGE at $0002; $00/$01 unused) ----
 ; Budget: nes.cfg ZEROPAGE = $0002 size $001A (26 bytes).  Currently 13 used.
@@ -126,6 +127,8 @@ COLORIDX:  .res 1     ; fan-out output: palette-cycle index (0-15)
 ; --- CHASE v1: player ---
 P_X:       .res 1     ; player sprite X (screen px)
 P_Y:       .res 1     ; player sprite Y (screen px)
+; --- CHASE v2: maze nametable render cursor (16-bit pointer into NT_DATA) ---
+MZPTR:     .res 2     ; lo/hi for the sequential 32x30 render at RESET
 
 ; ============================================================================
 ; iNES header (must be the first 16 bytes of the file)
@@ -220,22 +223,35 @@ _zero_oam_src:
   lda #$30
   sta PPUDATA
 
-  ; ---- nametable @ $2000: clear all 30 rows x 32 cols (rule 4) ----
+  ; ---- CHASE v2: render the maze nametable from NT_DATA (rule 4) ----
+  ; 960 sequential writes (32x30); the PPU auto-increments through
+  ; nametable 0.  NT_DATA[r*32+c] holds the tile index (wall or blank).
   lda #$20
   sta PPUADDR
   lda #$00
   sta PPUADDR
-  ldx #$00
-_clear_row:
-  ldy #32
-_clear_col:
-  lda #TILE_BLANK
+  lda #<NT_DATA
+  sta MZPTR
+  lda #>NT_DATA
+  sta MZPTR+1
+  ldx #30                 ; 30 rows
+_nt_row:
+  ldy #$00
+_nt_col:
+  lda (MZPTR),y           ; tile index for this cell
   sta PPUDATA
-  dey
-  bne _clear_col
-  inx
-  cpx #30
-  bne _clear_row
+  iny
+  cpy #32
+  bne _nt_col
+  clc
+  lda MZPTR
+  adc #32
+  sta MZPTR
+  lda MZPTR+1
+  adc #0
+  sta MZPTR+1
+  dex
+  bne _nt_row
 
   ; ---- attribute table: exactly 64 zero writes (rule 6) ----
   lda #$23
@@ -333,10 +349,10 @@ _border_right:
   lda #32
   sta MTIMER
   sta MRELOAD
-  ; ---- CHASE v1: player starts center-screen ----
-  lda #120
+  ; ---- CHASE v2: player spawns on the maze start tile (col 2, row 2) ----
+  lda #16
   sta P_X
-  lda #116
+  lda #16
   sta P_Y
   cli                  ; NMIs may fire now — the first one applies PPUMASK_M
 
@@ -543,7 +559,15 @@ IRQ:
 ; 16 master-palette INDICES for the border color cycle (rule 2):
 ; red -> orange -> yellow -> green -> teal -> blue -> purple -> pink.
 ; Verified against FCEUX's default NTSC palette (palettes.h "pal palette[512]").
-PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
+; CHASE v2: the maze walls use BG color 1 ($3F01), which the NMI rewrites each
+; frame from this table (the template's border cycle, "pattern 14").  A maze
+; needs STABLE walls, so every entry is $16 (red-orange): $3F01 stays $16 at
+; any COLORIDX.  (Cycle neutralized at the data level; the machinery stays.)
+PAL_CYCLE: .byte $16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16
+
+; ---- CHASE v2: maze tile grid (NT_DATA) + row pointers (NT_ROWS), generated
+;      by tools/gen_maze.py.  Included here so the labels land in RODATA. ----
+.include "chase_maze.asm"
 
 ; ============================================================================
 ; CHR ROM (8 KiB): 2bpp planar tiles (rule 5).  Tiles 0..1 emitted; the rest
@@ -562,6 +586,12 @@ PAL_CYCLE: .byte $06,$16,$17,$27,$18,$0A,$1A,$1C,$11,$21,$22,$13,$03,$14,$25,$26
 
 ; tile 2: CHASE player — solid 8x8, color 1 (white via sprite palette 0).
 ;      plane0=$FF (all px set), plane1=$00 -> color index 1.
+  .byte $FF,$FF, $FF,$FF, $FF,$FF, $FF,$FF
+  .byte $00,$00, $00,$00, $00,$00, $00,$00
+
+; tile 3: CHASE maze wall — solid 8x8, BG color 1 ($16 red-orange).  Same
+;      planar pattern as the player tile, but referenced from the NAMETABLE
+;      so it draws with the BG palette (red), not the sprite palette (white).
   .byte $FF,$FF, $FF,$FF, $FF,$FF, $FF,$FF
   .byte $00,$00, $00,$00, $00,$00, $00,$00
 

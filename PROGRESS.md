@@ -1,6 +1,6 @@
 # mequanes PROGRESS (persistent state — read this first after any session loss)
 
-Last updated: 2027-01-01 — **ALL FIVE GAMES BUILT + ALL FIVE AT REGRESSION PARITY.**
+Last updated: 2027-01-02 — **ALL FIVE GAMES BUILT + AT REGRESSION PARITY; 6th genre CHASE (maze-chase) v2: the maze RENDERS (walls/corridors/player pixel-verified; collision next).**
 Every genre now has a standard sweep: EVE `sweep_eve` (29), Defender `sweep_defender` (7),
 Breakout `sweep_breakout` (7), TO THE TOP `sweep_platform` (plat_sim 21 + test_platform 46 = 67),
 and **NEW 2027-01-01: DODGE `sweep_runner` (runnercheck pixel/render + test_runner 41 logic checks)**.
@@ -34,6 +34,20 @@ RIGHT → P_X 120→178→**clamps exactly at 240**; UP → P_Y 116→78; LEFT �
 white player sprite is vision-confirmed on-screen at right-of-center mid-height. Also fixed a pre-existing
 `***` comment corruption in `template.nes.asm` line 60 (`GATE=***` → `GATE=$00`) — the template is the
 source every scaffold copies, so this keeps future `mk.py new` output clean.
+**NEW 2027-01-02: CHASE v2 — the maze RENDERS.** `tools/gen_maze.py` (recursive
+backtracker + braid → loops, no dead-end traps) emits NT_DATA (32×30 tile grid,
+0=open/3=wall) + NT_ROWS row-pointers + ASCII preview; committed as
+`rom/src/chase_maze.asm` (`.include` — ca65 resolves it relative to the source
+dir). `chase.nes.asm` renders the maze with a sequential 960-byte nametable fill
+(ZP `MZPTR=$11-$12`), TILE_WALL=3 solid wall (BG color1), player spawns on the maze
+start tile (col2,row2 → P_X/P_Y=16). Neutralized the template border palette-cycle
+(PAL_CYCLE all `$16`) so the walls are STABLE. **VERIFIED by pixel sampling (new
+`tools/pixcheck.py`): walls=`$16` red-orange (219,40,0), open=`$0F` black,
+border=`$06` dark-red checker, white player 64px at spawn — walls uniform/stable.**
+⚠️ LESSON: the vision model INVERTED the red/black naming (claimed walls=black /
+open=red) across two reads — pixels are ground truth; verify color with pixcheck,
+never vision alone. Player still moves free (v1); **wall collision + corridor
+movement = v2b/next.**
 `rom/build/runner.nes` = side-scrolling dodge runner, ZP map verified against the $0300-$030B probe
 mirrors; movement/clamps/streaming/dodge-score/speed-ramp/hit/invuln/game-over/win/end-reset all covered.
 `tools/runnercheck.py` fixed (was screenshotting the TITLE screen — now holds START to reach PLAY) and
